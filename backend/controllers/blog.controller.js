@@ -42,7 +42,7 @@ const publish = asyncHandler(async(req , res)=>{
 
 const getBlog = asyncHandler(async (req, res)=>{
 
-    const blog = await getBlogById(req.params)
+    const blog = await getBlogById(req.params, req.user)
 
     if(!blog){
         throw new ApiError(404,"Blog not found")
@@ -87,7 +87,7 @@ const delBlog = asyncHandler(async (req,res)=>{
 
 const fetchedBlogBySlug = asyncHandler(async(req,res)=>{
     
-    const blog = await getBlogBySlug(req.params)
+    const blog = await getBlogBySlug(req.params, req.user)
 
     return res
     .status(200)

@@ -5,6 +5,7 @@ import jwt from "jsonwebtoken"
 import { createUser, findByEmailOrUsername, findByIdentifier, findByPkWithAllFields, findByResetToken, findUserByPk, updateUser } from "../repository/auth.repository.js";
 import generateAccessAndRefreshTokens from "../utils/generateAccessAndRefreshTokens.js"
 import { sendPasswordResetEmail } from "../utils/mailer.utils.js"
+import { buildPublicUrl } from "../config/s3.js"
 
 const MAX_FAILED_ATTEMPTS = Number(process.env.LOGIN_MAX_FAILED_ATTEMPTS) || 5;
 const LOCK_DURATION_MS = Number(process.env.LOGIN_LOCK_DURATION_MS) || 15 * 60 * 1000;
@@ -30,7 +31,7 @@ const registerUser = async (data) => {
         throw new ApiError(400, "Avatar file is required")
     }
 
-    const avatarImageUrl = `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${avatarPathKey}`;
+    const avatarImageUrl = buildPublicUrl(avatarPathKey);
 
     const hashedPassword = await bcrypt.hash(password,10)
     const newUser = await createUser({

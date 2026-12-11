@@ -1,6 +1,6 @@
 import multer from "multer";
 import multerS3 from "multer-s3";
-import s3 from "../config/s3.js";
+import s3, { bucketName } from "../config/s3.js";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -11,16 +11,35 @@ if (!fs.existsSync(tempDir)) {
     fs.mkdirSync(tempDir, { recursive: true });
 }
 
+const fileFilter = (req, file, cb) => {
+    // Validate MIME type
+    const allowedMimeTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    if (!allowedMimeTypes.includes(file.mimetype)) {
+        return cb(new Error("Only image files (JPEG, PNG, WEBP, GIF) are allowed!"), false);
+    }
+
+    // Validate Extension
+    const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
+    const fileExt = path.extname(file.originalname).toLowerCase();
+    if (!allowedExtensions.includes(fileExt)) {
+        return cb(new Error("Invalid file extension! Only image files are allowed."), false);
+    }
+
+    cb(null, true);
+};
+
 const uploadAvatar = multer({
+    fileFilter,
     storage: multerS3({
         s3,
-        bucket: process.env.AWS_BUCKET_NAME,
+        bucket: bucketName,
         contentType: multerS3.AUTO_CONTENT_TYPE,
         metadata: function(req,file,cb){
             cb(null,{fieldName: file.fieldname});
         },
         key: function(req,file,cb){
-            const fileName = `uploads/userAvatars/${Date.now()}-${file.originalname}`;
+            const safeExt = path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, "");
+            const fileName = `uploads/userAvatars/${Date.now()}-${crypto.randomUUID()}${safeExt}`;
             cb(null,fileName);
         }
     }),
@@ -40,23 +59,6 @@ const blogStorage = multer.diskStorage({
         cb(null, uniqueName);
     }
 });
-
-const fileFilter = (req, file, cb) => {
-    // Validate MIME type
-    const allowedMimeTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-    if (!allowedMimeTypes.includes(file.mimetype)) {
-        return cb(new Error("Only image files (JPEG, PNG, WEBP, GIF) are allowed!"), false);
-    }
-
-    // Validate Extension
-    const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
-    const fileExt = path.extname(file.originalname).toLowerCase();
-    if (!allowedExtensions.includes(fileExt)) {
-        return cb(new Error("Invalid file extension! Only image files are allowed."), false);
-    }
-
-    cb(null, true);
-};
 
 const uploadBlogImage = multer({
     storage: blogStorage,

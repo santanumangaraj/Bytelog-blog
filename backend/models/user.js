@@ -80,6 +80,11 @@ export default (sequelize, DataTypes) => {
         type: DataTypes.DATE,
         allowNull: true,
       },
+      status: {
+        type: DataTypes.ENUM("active", "suspended"),
+        allowNull: false,
+        defaultValue: "active",
+      },
     },
     {
       modelName: "user",

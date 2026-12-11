@@ -33,3 +33,21 @@ export const verifyAdmin = asyncHandler(async (req,_,next)=>{
     }
     next()
 })
+
+// Like verifyJWT, but never rejects: if a valid token is present req.user is
+// set, otherwise the request continues as an anonymous visitor. Used on public
+// routes that show extra things (e.g. your own drafts) to a signed-in owner.
+export const optionalAuth = asyncHandler(async (req, _, next) => {
+    try {
+        const token = req.cookies?.accessToken || req.header("Authorization")?.replace("Bearer ", "")
+
+        if (token) {
+            const decodedToken = jwt.verify(token, process.env.JWT_ACCESS_SECRET)
+            const user = await findUserByPk(decodedToken?.id)
+            if (user) req.user = user
+        }
+    } catch {
+        // expired/invalid token on a public route = treat as anonymous
+    }
+    next()
+})

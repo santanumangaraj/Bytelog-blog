@@ -1,6 +1,6 @@
 import { Router } from "express"
 import { uploadBlogImage } from "../middlewares/multer.middleware.js";
-import { verifyJWT } from "../middlewares/auth.middleware.js"
+import { optionalAuth, verifyJWT } from "../middlewares/auth.middleware.js"
 import { delBlog, fetchedAllBlogs, fetchedBlogBySlug, fetchedOwnerBlogs, fetchedRelatedBlogs, getBlog, incrementView, publish, toggleStatus, updateBlog } from "../controllers/blog.controller.js";
 import { doValidate } from "../middlewares/validate.middleware.js";
 import { deleteBlogSchema, getAllBlogsSchema, getAllUserBlogsSchema, getBlogByIdSchema, getBlogBySlugSchema, publishSchema, toggleStatusBodySchema, updateBlogBodySchema } from "../validations/blog.validation.js";
@@ -17,9 +17,9 @@ router.post("/upload-blog", uploadRateLimiter, uploadBlogImage.fields([
     }
 ]), verifyJWT, parseJsonField("tags"), doValidate(publishSchema), idempotencyMiddleware, publish)
     
-router.get("/id/:blogId", doValidate(getBlogByIdSchema, "params"), getBlog)
+router.get("/id/:blogId", optionalAuth, doValidate(getBlogByIdSchema, "params"), getBlog)
 
-router.get("/s/:slug", doValidate(getBlogBySlugSchema, "params"), fetchedBlogBySlug)
+router.get("/s/:slug", optionalAuth, doValidate(getBlogBySlugSchema, "params"), fetchedBlogBySlug)
 
 router.get("/", doValidate(getAllBlogsSchema, "query"), fetchedAllBlogs)
 

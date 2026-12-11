@@ -2,7 +2,7 @@ import "dotenv/config";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
-import s3 from "../config/s3.js";
+import s3, { bucketName, buildPublicUrl } from "../config/s3.js";
 import redis from "../config/redis.js";
 import { Worker } from "bullmq";
 import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
@@ -75,7 +75,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
             }
 
             const optimizedKey = `uploads/blogImage/blog-${blogId}.webp`;
-            const fileUrl = `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${optimizedKey}`;
+            const fileUrl = buildPublicUrl(optimizedKey);
 
             const { resolvedTempPath, tempFileExists } = await resolveTempFile(tempFilePath);
 
@@ -106,7 +106,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
 
                 await s3.send(
                     new PutObjectCommand({
-                        Bucket: process.env.AWS_BUCKET_NAME,
+                        Bucket: bucketName,
                         Key: optimizedKey,
                         Body: optimizedBuffer,
                         ContentType: "image/webp",
@@ -158,7 +158,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
             }
 
             const optimizedKey = `uploads/blogImage/blog-${blogId}-${job.id}.webp`;
-            const fileUrl = `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${optimizedKey}`;
+            const fileUrl = buildPublicUrl(optimizedKey);
 
             const { resolvedTempPath, tempFileExists } = await resolveTempFile(tempFilePath);
 
@@ -188,7 +188,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
                     try {
                         await s3.send(
                             new DeleteObjectCommand({
-                                Bucket: process.env.AWS_BUCKET_NAME,
+                                Bucket: bucketName,
                                 Key: oldCoverImageKey,
                             })
                         );
@@ -200,7 +200,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
 
                 await s3.send(
                     new PutObjectCommand({
-                        Bucket: process.env.AWS_BUCKET_NAME,
+                        Bucket: bucketName,
                         Key: optimizedKey,
                         Body: optimizedBuffer,
                         ContentType: "image/webp",
@@ -244,7 +244,7 @@ const delBlogImageWorker = new Worker("del-blog-img-processing", async (job) => 
     try {
         await s3.send(
             new DeleteObjectCommand({
-                Bucket: process.env.AWS_BUCKET_NAME,
+                Bucket: bucketName,
                 Key: coverImageKey,
             })
         );

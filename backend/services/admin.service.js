@@ -72,27 +72,17 @@ const getAdminBlogsList = async ({ page = 1, limit = 8, query, status = "all", a
     }
 }
 
-// The `user` model has no `status` column yet (only `role`,
-// `failedLoginAttempts`, `lockUntil`) — there's no real suspend/reactivate
-// feature on the backend. Every account is reported "active" until that's
-// built; filtering to "suspended" always returns zero rows rather than
-// silently ignoring the filter.
 const getAdminUsersList = async ({ page = 1, limit = 8, query, role = "all", status = "all", sort = "newest" }) => {
 
     const pageNum = Number(page)
     const limitNum = Number(limit)
     const offset = (pageNum - 1) * limitNum
 
-    if (status === "suspended") {
-        const { total, admins } = await countUserStats()
-        return {
-            rows: [],
-            pagination: { page: pageNum, limit: limitNum, totalItems: 0, totalPages: 1 },
-            stats: { total, admins, active: total, suspended: 0 },
-        }
-    }
-
     const where = {}
+
+    if (status !== "all") {
+        where.status = status
+    }
 
     if (role !== "all") {
         where.role = role
@@ -121,7 +111,7 @@ const getAdminUsersList = async ({ page = 1, limit = 8, query, role = "all", sta
         email: u.email,
         avatarUrl: u.avatarImageUrl,
         role: u.role,
-        status: "active",
+        status: u.status,
         blogsCount: blogCounts.get(u.id) ?? 0,
         joinedAt: u.createdAt,
     }))
@@ -134,7 +124,7 @@ const getAdminUsersList = async ({ page = 1, limit = 8, query, role = "all", sta
             totalItems: count,
             totalPages: Math.ceil(count / limitNum) || 1,
         },
-        stats: { ...statsBase, active: statsBase.total, suspended: 0 },
+        stats: statsBase,
     }
 }
 

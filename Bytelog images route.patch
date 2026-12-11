@@ -1,0 +1,137 @@
+diff --git a/DEPLOYMENT.md b/DEPLOYMENT.md
+index f70dfe4..e1aaa41 100644
+--- a/DEPLOYMENT.md
++++ b/DEPLOYMENT.md
+@@ -93,9 +93,11 @@ DB_NAME=<from Aiven>
+ 
+ CORS_ORIGIN=https://your-frontend-domain.vercel.app
+ 
+-# Image storage — any S3-compatible provider (AWS S3, Cloudflare R2, Backblaze B2).
++# Image storage — any S3-compatible provider (AWS S3, Cloudflare R2, Backblaze B2, Tigris).
+ # The old AWS_* names still work. For non-AWS providers also set S3_ENDPOINT and
+-# S3_PUBLIC_BASE_URL (see backend/.env.example).
++# S3_PUBLIC_BASE_URL (see backend/.env.example). Free plans that only allow private
++# buckets work too: keep the bucket private and point S3_PUBLIC_BASE_URL at
++# https://<your-frontend>/api/v2/media (the API serves the images).
+ S3_REGION=your-region
+ S3_ACCESS_KEY_ID=<your ROTATED key>
+ S3_SECRET_ACCESS_KEY=<your ROTATED secret>
+diff --git a/backend/.env.example b/backend/.env.example
+index efc0ab5..e01aab3 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -26,8 +26,11 @@ S3_ACCESS_KEY_ID=your-access-key-id
+ S3_SECRET_ACCESS_KEY=your-secret-access-key
+ S3_BUCKET_NAME=your-bucket-name
+ # Only for non-AWS providers (both are required together):
+-# S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+-# S3_PUBLIC_BASE_URL=https://images.your-domain.com   # public address of the bucket, no trailing slash
++# S3_ENDPOINT=https://t3.storage.dev                   # Tigris; R2 is https://<account-id>.r2.cloudflarestorage.com
++# S3_PUBLIC_BASE_URL: where the browser loads images from, no trailing slash.
++#   Public bucket:   https://images.your-domain.com
++#   PRIVATE bucket (no card needed): this app's own route, via your frontend address,
++#                    https://your-frontend.vercel.app/api/v2/media
+ # S3_FORCE_PATH_STYLE=false
+ 
+ # --- Redis (BullMQ queues + like-count cache + rate limiting) ---
+diff --git a/backend/app.js b/backend/app.js
+index e987754..99f906b 100644
+--- a/backend/app.js
++++ b/backend/app.js
+@@ -71,6 +71,7 @@ import blogRouter from "./routes/blog.route.js"
+ import likeRouter from "./routes/like.route.js"
+ import tagRouter from "./routes/tags.route.js"
+ import adminRouter from "./routes/admin.route.js"
++import mediaRouter from "./routes/media.route.js"
+ import { errorHandler } from "./middlewares/error.middleware.js";
+ 
+ app.use("/home",(req,res)=>{
+@@ -93,6 +94,7 @@ app.use("/api/v2/blogs",blogRouter)
+ app.use("/api/v2/likes",likeRouter)
+ app.use("/api/v2/tags",tagRouter)
+ app.use("/api/v2/admin",adminRouter)
++app.use("/api/v2/media",mediaRouter)
+ // app.use("/api-docs",swaggerUi.serve, swaggerUi.setup(swaggerDocument))
+ 
+ 
+diff --git a/backend/config/s3.js b/backend/config/s3.js
+index 62f7a94..fb50898 100644
+--- a/backend/config/s3.js
++++ b/backend/config/s3.js
+@@ -13,8 +13,11 @@ import { S3Client } from "@aws-sdk/client-s3";
+  *
+  * Optional:
+  *   S3_ENDPOINT          e.g. https://<account>.r2.cloudflarestorage.com  (leave empty for AWS)
+- *   S3_PUBLIC_BASE_URL   public address that serves the bucket, no trailing slash,
+- *                        e.g. https://images.yourdomain.com  (leave empty for AWS default)
++ *   S3_PUBLIC_BASE_URL   address that serves the images, no trailing slash. Either a public
++ *                        bucket (https://images.yourdomain.com) or this app's own
++ *                        /api/v2/media route for a PRIVATE bucket, e.g.
++ *                        https://your-frontend.vercel.app/api/v2/media
++ *                        (leave empty for the AWS default)
+  *   S3_FORCE_PATH_STYLE  "true" for providers that need path-style URLs (MinIO)
+  */
+ const env = process.env;
+diff --git a/backend/controllers/media.controller.js b/backend/controllers/media.controller.js
+new file mode 100644
+index 0000000..4720068
+--- /dev/null
++++ b/backend/controllers/media.controller.js
+@@ -0,0 +1,43 @@
++import { GetObjectCommand } from "@aws-sdk/client-s3";
++import s3, { bucketName } from "../config/s3.js";
++import { ApiError } from "../utils/ApiError.js";
++import { asyncHandler } from "../utils/asyncHandler.js";
++
++// Only files this app itself uploads can be served — never any other key.
++const ALLOWED_KEY = /^uploads\/(userAvatars|blogImage)\/[A-Za-z0-9._-]+$/;
++
++/*
++ * Streams an image from the (private) bucket. Used when the storage provider's
++ * free plan has no public buckets: the database stores
++ *   <S3_PUBLIC_BASE_URL>/uploads/...   and this route answers it.
++ */
++const streamMedia = asyncHandler(async (req, res) => {
++    const parts = Array.isArray(req.params.key) ? req.params.key : [req.params.key];
++    const key = parts.join("/");
++
++    if (!ALLOWED_KEY.test(key) || key.includes("..")) {
++        throw new ApiError(404, "File not found");
++    }
++
++    let object;
++    try {
++        object = await s3.send(new GetObjectCommand({ Bucket: bucketName, Key: key }));
++    } catch (error) {
++        if (error?.name === "NoSuchKey" || error?.$metadata?.httpStatusCode === 404) {
++            throw new ApiError(404, "File not found");
++        }
++        throw error;
++    }
++
++    res.setHeader("Content-Type", object.ContentType || "application/octet-stream");
++    if (object.ContentLength !== undefined) res.setHeader("Content-Length", object.ContentLength);
++    // Keys are unique per upload (random name or job id), so a week of caching is safe.
++    res.setHeader("Cache-Control", "public, max-age=604800");
++    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
++    res.setHeader("X-Content-Type-Options", "nosniff");
++
++    object.Body.on("error", () => res.destroy());
++    object.Body.pipe(res);
++});
++
++export { streamMedia };
+diff --git a/backend/routes/media.route.js b/backend/routes/media.route.js
+new file mode 100644
+index 0000000..c32ec88
+--- /dev/null
++++ b/backend/routes/media.route.js
+@@ -0,0 +1,8 @@
++import { Router } from "express";
++import { streamMedia } from "../controllers/media.controller.js";
++
++const router = Router();
++
++router.get("/*key", streamMedia);
++
++export default router;

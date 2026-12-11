@@ -13,8 +13,11 @@ import { S3Client } from "@aws-sdk/client-s3";
  *
  * Optional:
  *   S3_ENDPOINT          e.g. https://<account>.r2.cloudflarestorage.com  (leave empty for AWS)
- *   S3_PUBLIC_BASE_URL   public address that serves the bucket, no trailing slash,
- *                        e.g. https://images.yourdomain.com  (leave empty for AWS default)
+ *   S3_PUBLIC_BASE_URL   address that serves the images, no trailing slash. Either a public
+ *                        bucket (https://images.yourdomain.com) or this app's own
+ *                        /api/v2/media route for a PRIVATE bucket, e.g.
+ *                        https://your-frontend.vercel.app/api/v2/media
+ *                        (leave empty for the AWS default)
  *   S3_FORCE_PATH_STYLE  "true" for providers that need path-style URLs (MinIO)
  */
 const env = process.env;

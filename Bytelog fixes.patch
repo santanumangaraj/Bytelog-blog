@@ -1,0 +1,956 @@
+diff --git a/.github/workflows/docker-image.yml b/.github/workflows/docker-image.yml
+index 6638b96..8e4218d 100644
+--- a/.github/workflows/docker-image.yml
++++ b/.github/workflows/docker-image.yml
+@@ -1,41 +1,59 @@
+-# Auto-merged by `docker compose` whenever this file sits next to
+-# docker-compose.yml — no extra -f flag needed. Gives the backend + workers
+-# live reload for local dev: source is bind-mounted and nodemon restarts the
+-# process on change, instead of needing `--build` after every edit.
+-#
+-# To run the plain production-shaped stack without this override:
+-#   docker compose -f docker-compose.yml up -d --build
++name: CI
+ 
+-services:
+-  backend:
+-    build:
+-      context: ./backend
+-      dockerfile: Dockerfile.dev
+-    environment:
+-      NODE_ENV: development
+-    volumes:
+-      - ./backend:/app
+-      - /app/node_modules
+-    command: npm run dev
++on:
++  push:
++    branches: [main]
++  pull_request:
++    branches: [main]
+ 
+-  blog-worker:
+-    build:
+-      context: ./backend
+-      dockerfile: Dockerfile.dev
+-    environment:
+-      NODE_ENV: development
+-    volumes:
+-      - ./backend:/app
+-      - /app/node_modules
+-    command: npm run dev:worker:blog
++jobs:
++  frontend:
++    name: Frontend build
++    runs-on: ubuntu-latest
++    defaults:
++      run:
++        working-directory: frontend
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-node@v4
++        with:
++          node-version: 20
++          cache: npm
++          cache-dependency-path: frontend/package-lock.json
++      - run: npm ci
++      - run: npm run build
+ 
+-  like-worker:
+-    build:
+-      context: ./backend
+-      dockerfile: Dockerfile.dev
+-    environment:
+-      NODE_ENV: development
+-    volumes:
+-      - ./backend:/app
+-      - /app/node_modules
+-    command: npm run dev:worker:like
++  backend:
++    name: Backend check and Docker image
++    runs-on: ubuntu-latest
++    permissions:
++      contents: read
++      packages: write
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-node@v4
++        with:
++          node-version: 20
++          cache: npm
++          cache-dependency-path: backend/package-lock.json
++      - name: Install and syntax-check
++        working-directory: backend
++        run: |
++          npm ci
++          find . -name "*.js" -not -path "./node_modules/*" -print0 | xargs -0 -n1 node --check
++      - uses: docker/setup-buildx-action@v3
++      - name: Log in to GitHub Container Registry
++        if: github.event_name == 'push'
++        uses: docker/login-action@v3
++        with:
++          registry: ghcr.io
++          username: ${{ github.actor }}
++          password: ${{ secrets.GITHUB_TOKEN }}
++      - name: Build backend image (push only on main)
++        uses: docker/build-push-action@v6
++        with:
++          context: backend
++          push: ${{ github.event_name == 'push' }}
++          tags: ghcr.io/${{ github.repository_owner }}/bytelog-backend:latest
++          cache-from: type=gha
++          cache-to: type=gha,mode=max
+diff --git a/DEPLOYMENT.md b/DEPLOYMENT.md
+index 2ad3cf8..f70dfe4 100644
+--- a/DEPLOYMENT.md
++++ b/DEPLOYMENT.md
+@@ -93,10 +93,18 @@ DB_NAME=<from Aiven>
+ 
+ CORS_ORIGIN=https://your-frontend-domain.vercel.app
+ 
+-AWS_REGION=your-aws-region
+-AWS_ACCESS_KEY_ID=<your ROTATED key>
+-AWS_SECRET_ACCESS_KEY=<your ROTATED secret>
+-AWS_BUCKET_NAME=your-bucket-name
++# Image storage — any S3-compatible provider (AWS S3, Cloudflare R2, Backblaze B2).
++# The old AWS_* names still work. For non-AWS providers also set S3_ENDPOINT and
++# S3_PUBLIC_BASE_URL (see backend/.env.example).
++S3_REGION=your-region
++S3_ACCESS_KEY_ID=<your ROTATED key>
++S3_SECRET_ACCESS_KEY=<your ROTATED secret>
++S3_BUCKET_NAME=your-bucket-name
++
++# Password-reset email over HTTPS (Render free blocks SMTP ports).
++# Brevo free plan: 300 emails/day, no card. MAIL_FROM must be a sender verified in Brevo.
++BREVO_API_KEY=<from Brevo dashboard>
++MAIL_FROM=ByteLog <your-verified-sender@example.com>
+ 
+ REDIS_URL=<the rediss://... URL from Upstash>
+ 
+diff --git a/backend/.env.example b/backend/.env.example
+index 2505919..efc0ab5 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -18,11 +18,17 @@ DB_NAME=bytelog
+ # CORS_ORIGIN=http://localhost:5173,https://your-frontend-domain.com
+ CORS_ORIGIN=http://localhost:5173
+ 
+-# --- AWS S3 (avatar + blog cover image storage) ---
+-AWS_REGION=your-aws-region
+-AWS_ACCESS_KEY_ID=your-access-key-id
+-AWS_SECRET_ACCESS_KEY=your-secret-access-key
+-AWS_BUCKET_NAME=your-bucket-name
++# --- Image storage (any S3-compatible provider: AWS S3, Cloudflare R2, Backblaze B2) ---
++# The old AWS_* names (AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
++# AWS_BUCKET_NAME) still work if the S3_* ones are not set.
++S3_REGION=your-region            # use "auto" for Cloudflare R2
++S3_ACCESS_KEY_ID=your-access-key-id
++S3_SECRET_ACCESS_KEY=your-secret-access-key
++S3_BUCKET_NAME=your-bucket-name
++# Only for non-AWS providers (both are required together):
++# S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
++# S3_PUBLIC_BASE_URL=https://images.your-domain.com   # public address of the bucket, no trailing slash
++# S3_FORCE_PATH_STYLE=false
+ 
+ # --- Redis (BullMQ queues + like-count cache + rate limiting) ---
+ # Set IS_DOCKER=true when running via docker-compose (it uses REDIS_URL_DOCKER instead).
+@@ -42,16 +48,19 @@ JWT_REFRESH_EXPIRY=7d
+ LOGIN_MAX_FAILED_ATTEMPTS=5
+ LOGIN_LOCK_DURATION_MS=900000
+ 
+-# --- Password reset email (SMTP via nodemailer) ---
+-# Optional at boot: if unset, the server still starts, but /forgot-password
+-# will fail with a 500 when someone actually requests a reset.
+-# Gmail: use an App Password (not your login password), host smtp.gmail.com, port 587.
+-# Or use a dev SMTP catcher like Mailtrap for local testing.
++# --- Password reset email ---
++# Option 1 (recommended on Render/Vercel free tiers, which block SMTP ports):
++# Brevo over HTTPS. Create a free Brevo account, add and verify the sender
++# address in Brevo, create an API key, and set it here (never commit it).
++# MAIL_FROM must be that verified sender, e.g. ByteLog <you@gmail.com>.
++BREVO_API_KEY=
++MAIL_FROM=ByteLog <no-reply@example.com>
++
++# Option 2 (only if your host allows SMTP): classic SMTP, used when BREVO_API_KEY is empty.
+ SMTP_HOST=smtp.example.com
+ SMTP_PORT=587
+ SMTP_USER=your-smtp-username
+ SMTP_PASS=your-smtp-password
+-MAIL_FROM=ByteLog <no-reply@example.com>
+ 
+ # Base URL of the deployed frontend — used to build the reset-password link
+ # sent in the email (e.g. https://your-frontend-domain.com).
+diff --git a/backend/config/mailer.js b/backend/config/mailer.js
+index 83d1222..52320f1 100644
+--- a/backend/config/mailer.js
++++ b/backend/config/mailer.js
+@@ -24,9 +24,11 @@ if (smtpHost && smtpUser && smtpPass) {
+         },
+     });
+ } else {
+-    console.warn(
+-        "⚠️  SMTP is not configured (SMTP_HOST/SMTP_USER/SMTP_PASS missing) — password-reset emails will fail until it's set in .env."
+-    );
++    if (!process.env.BREVO_API_KEY) {
++        console.warn(
++            "⚠️  No email provider configured (set BREVO_API_KEY, or SMTP_HOST/SMTP_USER/SMTP_PASS) — password-reset emails will fail until one is set."
++        );
++    }
+ }
+ 
+ export default transporter;
+diff --git a/backend/config/s3.js b/backend/config/s3.js
+index 4a51470..62f7a94 100644
+--- a/backend/config/s3.js
++++ b/backend/config/s3.js
+@@ -1,21 +1,57 @@
+ import "dotenv/config";
+ import { S3Client } from "@aws-sdk/client-s3";
+ 
+-const awsRegion = process.env.AWS_REGION;
+-const awsAccessKeyId = process.env.AWS_ACCESS_KEY_ID;
+-const awsSecretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_SCERET_ACCESS_KEY;
+-const awsBucketName = process.env.AWS_BUCKET_NAME;
++/*
++ * Object storage config — works with any S3-compatible provider
++ * (AWS S3, Cloudflare R2, Backblaze B2, MinIO ...).
++ *
++ * New names (preferred)          Old names (still accepted)
++ *   S3_BUCKET_NAME                 AWS_BUCKET_NAME
++ *   S3_ACCESS_KEY_ID               AWS_ACCESS_KEY_ID
++ *   S3_SECRET_ACCESS_KEY           AWS_SECRET_ACCESS_KEY (or AWS_SCERET_ACCESS_KEY)
++ *   S3_REGION                      AWS_REGION   (use "auto" for Cloudflare R2)
++ *
++ * Optional:
++ *   S3_ENDPOINT          e.g. https://<account>.r2.cloudflarestorage.com  (leave empty for AWS)
++ *   S3_PUBLIC_BASE_URL   public address that serves the bucket, no trailing slash,
++ *                        e.g. https://images.yourdomain.com  (leave empty for AWS default)
++ *   S3_FORCE_PATH_STYLE  "true" for providers that need path-style URLs (MinIO)
++ */
++const env = process.env;
+ 
+-if (!awsRegion || !awsAccessKeyId || !awsSecretAccessKey || !awsBucketName) {
+-    throw new Error("Missing required AWS environment variables: AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY/AWS_SCERET_ACCESS_KEY, and AWS_BUCKET_NAME");
++const bucketName = env.S3_BUCKET_NAME || env.AWS_BUCKET_NAME;
++const region = env.S3_REGION || env.AWS_REGION;
++const accessKeyId = env.S3_ACCESS_KEY_ID || env.AWS_ACCESS_KEY_ID;
++const secretAccessKey =
++    env.S3_SECRET_ACCESS_KEY || env.AWS_SECRET_ACCESS_KEY || env.AWS_SCERET_ACCESS_KEY;
++const endpoint = env.S3_ENDPOINT || undefined;
++const publicBaseUrl = (env.S3_PUBLIC_BASE_URL || "").replace(/\/+$/, "");
++
++if (!region || !accessKeyId || !secretAccessKey || !bucketName) {
++    throw new Error(
++        "Missing storage environment variables: S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY and S3_BUCKET_NAME (the old AWS_* names also work)"
++    );
++}
++
++if (endpoint && !publicBaseUrl) {
++    throw new Error(
++        "S3_PUBLIC_BASE_URL is required when S3_ENDPOINT is set (the public address that serves your bucket)"
++    );
+ }
+ 
+ const s3 = new S3Client({
+-    region: awsRegion,
+-    credentials: {
+-        accessKeyId: awsAccessKeyId,
+-        secretAccessKey: awsSecretAccessKey,
+-    },
++    region,
++    endpoint,
++    forcePathStyle: env.S3_FORCE_PATH_STYLE === "true",
++    credentials: { accessKeyId, secretAccessKey },
+ });
+ 
+-export default s3;
+\ No newline at end of file
++/** Public https address for an object key, for any provider. */
++const buildPublicUrl = (key) => {
++    const cleanKey = String(key).replace(/^\/+/, "");
++    if (publicBaseUrl) return `${publicBaseUrl}/${cleanKey}`;
++    return `https://${bucketName}.s3.${region}.amazonaws.com/${cleanKey}`;
++};
++
++export { bucketName, buildPublicUrl };
++export default s3;
+diff --git a/backend/controllers/blog.controller.js b/backend/controllers/blog.controller.js
+index 772fa30..e3e39ff 100644
+--- a/backend/controllers/blog.controller.js
++++ b/backend/controllers/blog.controller.js
+@@ -42,7 +42,7 @@ const publish = asyncHandler(async(req , res)=>{
+ 
+ const getBlog = asyncHandler(async (req, res)=>{
+ 
+-    const blog = await getBlogById(req.params)
++    const blog = await getBlogById(req.params, req.user)
+ 
+     if(!blog){
+         throw new ApiError(404,"Blog not found")
+@@ -87,7 +87,7 @@ const delBlog = asyncHandler(async (req,res)=>{
+ 
+ const fetchedBlogBySlug = asyncHandler(async(req,res)=>{
+     
+-    const blog = await getBlogBySlug(req.params)
++    const blog = await getBlogBySlug(req.params, req.user)
+ 
+     return res
+     .status(200)
+diff --git a/backend/middlewares/auth.middleware.js b/backend/middlewares/auth.middleware.js
+index 17a7bc6..842dcbd 100644
+--- a/backend/middlewares/auth.middleware.js
++++ b/backend/middlewares/auth.middleware.js
+@@ -32,4 +32,22 @@ export const verifyAdmin = asyncHandler(async (req,_,next)=>{
+         throw new ApiError(403,"Admin access required")
+     }
+     next()
+-})
+\ No newline at end of file
++})
++
++// Like verifyJWT, but never rejects: if a valid token is present req.user is
++// set, otherwise the request continues as an anonymous visitor. Used on public
++// routes that show extra things (e.g. your own drafts) to a signed-in owner.
++export const optionalAuth = asyncHandler(async (req, _, next) => {
++    try {
++        const token = req.cookies?.accessToken || req.header("Authorization")?.replace("Bearer ", "")
++
++        if (token) {
++            const decodedToken = jwt.verify(token, process.env.JWT_ACCESS_SECRET)
++            const user = await findUserByPk(decodedToken?.id)
++            if (user) req.user = user
++        }
++    } catch {
++        // expired/invalid token on a public route = treat as anonymous
++    }
++    next()
++})
+diff --git a/backend/middlewares/multer.middleware.js b/backend/middlewares/multer.middleware.js
+index 5e2fde1..716557e 100644
+--- a/backend/middlewares/multer.middleware.js
++++ b/backend/middlewares/multer.middleware.js
+@@ -1,6 +1,6 @@
+ import multer from "multer";
+ import multerS3 from "multer-s3";
+-import s3 from "../config/s3.js";
++import s3, { bucketName } from "../config/s3.js";
+ import fs from "fs";
+ import path from "path";
+ import crypto from "crypto";
+@@ -11,16 +11,35 @@ if (!fs.existsSync(tempDir)) {
+     fs.mkdirSync(tempDir, { recursive: true });
+ }
+ 
++const fileFilter = (req, file, cb) => {
++    // Validate MIME type
++    const allowedMimeTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
++    if (!allowedMimeTypes.includes(file.mimetype)) {
++        return cb(new Error("Only image files (JPEG, PNG, WEBP, GIF) are allowed!"), false);
++    }
++
++    // Validate Extension
++    const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
++    const fileExt = path.extname(file.originalname).toLowerCase();
++    if (!allowedExtensions.includes(fileExt)) {
++        return cb(new Error("Invalid file extension! Only image files are allowed."), false);
++    }
++
++    cb(null, true);
++};
++
+ const uploadAvatar = multer({
++    fileFilter,
+     storage: multerS3({
+         s3,
+-        bucket: process.env.AWS_BUCKET_NAME,
++        bucket: bucketName,
+         contentType: multerS3.AUTO_CONTENT_TYPE,
+         metadata: function(req,file,cb){
+             cb(null,{fieldName: file.fieldname});
+         },
+         key: function(req,file,cb){
+-            const fileName = `uploads/userAvatars/${Date.now()}-${file.originalname}`;
++            const safeExt = path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, "");
++            const fileName = `uploads/userAvatars/${Date.now()}-${crypto.randomUUID()}${safeExt}`;
+             cb(null,fileName);
+         }
+     }),
+@@ -41,23 +60,6 @@ const blogStorage = multer.diskStorage({
+     }
+ });
+ 
+-const fileFilter = (req, file, cb) => {
+-    // Validate MIME type
+-    const allowedMimeTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+-    if (!allowedMimeTypes.includes(file.mimetype)) {
+-        return cb(new Error("Only image files (JPEG, PNG, WEBP, GIF) are allowed!"), false);
+-    }
+-
+-    // Validate Extension
+-    const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
+-    const fileExt = path.extname(file.originalname).toLowerCase();
+-    if (!allowedExtensions.includes(fileExt)) {
+-        return cb(new Error("Invalid file extension! Only image files are allowed."), false);
+-    }
+-
+-    cb(null, true);
+-};
+-
+ const uploadBlogImage = multer({
+     storage: blogStorage,
+     fileFilter,
+diff --git a/backend/migrations/20260904115754-add-status-in-user.js b/backend/migrations/20260904115754-add-status-in-user.js
+new file mode 100644
+index 0000000..8c3cd39
+--- /dev/null
++++ b/backend/migrations/20260904115754-add-status-in-user.js
+@@ -0,0 +1,31 @@
++"use strict";
++
++/**
++ * Adds users.status. This migration is already recorded as applied in the
++ * live database (it was run from a file that never reached the repo), so the
++ * up() is written to be safe to run on a database that already has the column.
++ *
++ * @type {import('sequelize-cli').Migration}
++ */
++export default {
++  async up(queryInterface, Sequelize) {
++    const columns = await queryInterface.describeTable("users");
++
++    if (columns.status) return;
++
++    await queryInterface.addColumn("users", "status", {
++      type: Sequelize.ENUM("active", "suspended"),
++      allowNull: false,
++      defaultValue: "active",
++    });
++  },
++
++  async down(queryInterface) {
++    const columns = await queryInterface.describeTable("users");
++
++    if (!columns.status) return;
++
++    await queryInterface.removeColumn("users", "status");
++    // MySQL keeps the ENUM inside the column, nothing else to drop.
++  },
++};
+diff --git a/backend/models/user.js b/backend/models/user.js
+index aeea0fe..049a23a 100644
+--- a/backend/models/user.js
++++ b/backend/models/user.js
+@@ -80,6 +80,11 @@ export default (sequelize, DataTypes) => {
+         type: DataTypes.DATE,
+         allowNull: true,
+       },
++      status: {
++        type: DataTypes.ENUM("active", "suspended"),
++        allowNull: false,
++        defaultValue: "active",
++      },
+     },
+     {
+       modelName: "user",
+diff --git a/backend/repository/admin.repository.js b/backend/repository/admin.repository.js
+index 8131f08..bfd4282 100644
+--- a/backend/repository/admin.repository.js
++++ b/backend/repository/admin.repository.js
+@@ -66,11 +66,12 @@ const countLikesPerBlog = async (blogIds) => {
+ }
+ 
+ const countUserStats = async () => {
+-    const [total, admins] = await Promise.all([
++    const [total, admins, suspended] = await Promise.all([
+         User.count(),
+         User.count({ where: { role: "ADMIN" } }),
++        User.count({ where: { status: "suspended" } }),
+     ])
+-    return { total, admins }
++    return { total, admins, active: total - suspended, suspended }
+ }
+ 
+ export {
+diff --git a/backend/routes/blog.route.js b/backend/routes/blog.route.js
+index 8990c42..c40fb14 100644
+--- a/backend/routes/blog.route.js
++++ b/backend/routes/blog.route.js
+@@ -1,6 +1,6 @@
+ import { Router } from "express"
+ import { uploadBlogImage } from "../middlewares/multer.middleware.js";
+-import { verifyJWT } from "../middlewares/auth.middleware.js"
++import { optionalAuth, verifyJWT } from "../middlewares/auth.middleware.js"
+ import { delBlog, fetchedAllBlogs, fetchedBlogBySlug, fetchedOwnerBlogs, fetchedRelatedBlogs, getBlog, incrementView, publish, toggleStatus, updateBlog } from "../controllers/blog.controller.js";
+ import { doValidate } from "../middlewares/validate.middleware.js";
+ import { deleteBlogSchema, getAllBlogsSchema, getAllUserBlogsSchema, getBlogByIdSchema, getBlogBySlugSchema, publishSchema, toggleStatusBodySchema, updateBlogBodySchema } from "../validations/blog.validation.js";
+@@ -17,9 +17,9 @@ router.post("/upload-blog", uploadRateLimiter, uploadBlogImage.fields([
+     }
+ ]), verifyJWT, parseJsonField("tags"), doValidate(publishSchema), idempotencyMiddleware, publish)
+     
+-router.get("/id/:blogId", doValidate(getBlogByIdSchema, "params"), getBlog)
++router.get("/id/:blogId", optionalAuth, doValidate(getBlogByIdSchema, "params"), getBlog)
+ 
+-router.get("/s/:slug", doValidate(getBlogBySlugSchema, "params"), fetchedBlogBySlug)
++router.get("/s/:slug", optionalAuth, doValidate(getBlogBySlugSchema, "params"), fetchedBlogBySlug)
+ 
+ router.get("/", doValidate(getAllBlogsSchema, "query"), fetchedAllBlogs)
+ 
+diff --git a/backend/services/admin.service.js b/backend/services/admin.service.js
+index 250b710..8e41dbf 100644
+--- a/backend/services/admin.service.js
++++ b/backend/services/admin.service.js
+@@ -72,28 +72,18 @@ const getAdminBlogsList = async ({ page = 1, limit = 8, query, status = "all", a
+     }
+ }
+ 
+-// The `user` model has no `status` column yet (only `role`,
+-// `failedLoginAttempts`, `lockUntil`) — there's no real suspend/reactivate
+-// feature on the backend. Every account is reported "active" until that's
+-// built; filtering to "suspended" always returns zero rows rather than
+-// silently ignoring the filter.
+ const getAdminUsersList = async ({ page = 1, limit = 8, query, role = "all", status = "all", sort = "newest" }) => {
+ 
+     const pageNum = Number(page)
+     const limitNum = Number(limit)
+     const offset = (pageNum - 1) * limitNum
+ 
+-    if (status === "suspended") {
+-        const { total, admins } = await countUserStats()
+-        return {
+-            rows: [],
+-            pagination: { page: pageNum, limit: limitNum, totalItems: 0, totalPages: 1 },
+-            stats: { total, admins, active: total, suspended: 0 },
+-        }
+-    }
+-
+     const where = {}
+ 
++    if (status !== "all") {
++        where.status = status
++    }
++
+     if (role !== "all") {
+         where.role = role
+     }
+@@ -121,7 +111,7 @@ const getAdminUsersList = async ({ page = 1, limit = 8, query, role = "all", sta
+         email: u.email,
+         avatarUrl: u.avatarImageUrl,
+         role: u.role,
+-        status: "active",
++        status: u.status,
+         blogsCount: blogCounts.get(u.id) ?? 0,
+         joinedAt: u.createdAt,
+     }))
+@@ -134,7 +124,7 @@ const getAdminUsersList = async ({ page = 1, limit = 8, query, role = "all", sta
+             totalItems: count,
+             totalPages: Math.ceil(count / limitNum) || 1,
+         },
+-        stats: { ...statsBase, active: statsBase.total, suspended: 0 },
++        stats: statsBase,
+     }
+ }
+ 
+diff --git a/backend/services/auth.service.js b/backend/services/auth.service.js
+index c0fc3d7..23eedea 100644
+--- a/backend/services/auth.service.js
++++ b/backend/services/auth.service.js
+@@ -5,6 +5,7 @@ import jwt from "jsonwebtoken"
+ import { createUser, findByEmailOrUsername, findByIdentifier, findByPkWithAllFields, findByResetToken, findUserByPk, updateUser } from "../repository/auth.repository.js";
+ import generateAccessAndRefreshTokens from "../utils/generateAccessAndRefreshTokens.js"
+ import { sendPasswordResetEmail } from "../utils/mailer.utils.js"
++import { buildPublicUrl } from "../config/s3.js"
+ 
+ const MAX_FAILED_ATTEMPTS = Number(process.env.LOGIN_MAX_FAILED_ATTEMPTS) || 5;
+ const LOCK_DURATION_MS = Number(process.env.LOGIN_LOCK_DURATION_MS) || 15 * 60 * 1000;
+@@ -30,7 +31,7 @@ const registerUser = async (data) => {
+         throw new ApiError(400, "Avatar file is required")
+     }
+ 
+-    const avatarImageUrl = `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${avatarPathKey}`;
++    const avatarImageUrl = buildPublicUrl(avatarPathKey);
+ 
+     const hashedPassword = await bcrypt.hash(password,10)
+     const newUser = await createUser({
+diff --git a/backend/services/blog.service.js b/backend/services/blog.service.js
+index f4e4ba4..800fb48 100644
+--- a/backend/services/blog.service.js
++++ b/backend/services/blog.service.js
+@@ -78,7 +78,20 @@ const publishBlog = async(userId,{title,content,status,tags},{coverImage})=>{
+         return blog
+ }
+ 
+-const getBlogById = async ({blogId})=>{
++// Only the author or an admin may see a blog that isn't published.
++// Everyone else gets the same 404 as a blog that doesn't exist.
++const assertCanView = (blog, viewer) => {
++    if (blog.status === "published") return
++
++    const isOwner = viewer?.id !== undefined && blog.author === viewer.id
++    const isAdmin = viewer?.role === "ADMIN"
++
++    if (!isOwner && !isAdmin) {
++        throw new ApiError(404,"Blog not found!!")
++    }
++}
++
++const getBlogById = async ({blogId}, viewer)=>{
+ 
+     if(!blogId){
+         throw new ApiError(400,"Blog id is required")
+@@ -86,6 +99,10 @@ const getBlogById = async ({blogId})=>{
+ 
+     const blog = await findBlogByPk(blogId)
+ 
++    if(blog){
++        assertCanView(blog, viewer)
++    }
++
+     return blog;
+ }
+ 
+@@ -141,7 +158,7 @@ const getAllBlogs =async ({page=1,limit=10, query,tag,sortBy="createdAt",sortTyp
+ 
+             const include = [{
+                 association:"authorDetails",
+-                attributes: ["id","username","fullName","email","avatarImageUrl"]
++                attributes: ["id","username","fullName","avatarImageUrl"]
+             }, tagsInclude()]
+ 
+ 
+@@ -182,8 +199,8 @@ const deleteABlog = async ({blogId},requester)=>{
+         throw new ApiError(404,"Blog not found!!")
+     }
+ 
+-    if(getBlog.author !== requester.id && requester.role === "ADMIN"){
+-        throw new ApiError(401,"Unauthorized to delete this blog")
++    if(getBlog.author !== requester.id && requester.role !== "ADMIN"){
++        throw new ApiError(403,"Unauthorized to delete this blog")
+     }
+ 
+     await deleteBlogs(getBlog);
+@@ -212,12 +229,12 @@ const deleteABlog = async ({blogId},requester)=>{
+     return getBlog
+ }
+ 
+-const getBlogBySlug = async({slug})=>{
++const getBlogBySlug = async({slug}, viewer)=>{
+     if(!slug){
+         throw new ApiError(400,"Slug is required")
+     }
+ 
+-    return await cacheAside({
++    const blog = await cacheAside({
+         key: cacheKey.getBlogBySlug(slug),
+         ttl:60 * 5,
+         loader:async()=>{
+@@ -232,6 +249,12 @@ const getBlogBySlug = async({slug})=>{
+             return getBlog
+         }
+     })
++
++    // The cache holds the blog whatever its status; the visibility check runs
++    // on every request so a draft/archived blog never leaks from the cache.
++    assertCanView(blog, viewer)
++
++    return blog
+ }
+ 
+ const RELATED_BLOGS_LIMIT = 3
+@@ -248,7 +271,7 @@ const getRelatedBlogs = async({blogId})=>{
+ 
+             const blog = await findOneBlog({id:blogId}, [tagsInclude()])
+ 
+-            if(!blog){
++            if(!blog || blog.status !== "published"){
+                 throw new ApiError(404,"Blog not found")
+             }
+ 
+@@ -272,7 +295,7 @@ const getRelatedBlogs = async({blogId})=>{
+                 ids: relatedBlogIds,
+                 include: [{
+                     association:"authorDetails",
+-                    attributes: ["id","username","fullName","email","avatarImageUrl"]
++                    attributes: ["id","username","fullName","avatarImageUrl"]
+                 }, tagsInclude()],
+             })
+ 
+@@ -416,12 +439,13 @@ const toggleBlogStatus =async ({blogId},{status},userId)=>{
+     }
+ 
+     const publishedAt = blog.status === "published" ? null : new Date();
+-    if(blog.status === "published"){
+-
+-    }
+ 
+     await updateBlog(blog,{status:status,publishedAt})
+ 
++    // Lists and the by-slug page are cached — drop them so a blog that was
++    // just unpublished stops showing up straight away.
++    await deleteCache("cache:blogs:*")
++
+     return {blog,msg:"Blog Published status update successfully"}
+ 
+ }
+diff --git a/backend/utils/mailer.utils.js b/backend/utils/mailer.utils.js
+index 06f5e61..4fe1ed8 100644
+--- a/backend/utils/mailer.utils.js
++++ b/backend/utils/mailer.utils.js
+@@ -1,14 +1,27 @@
+ import transporter from "../config/mailer.js";
+ import { ApiError } from "./ApiError.js";
+ 
+-const sendPasswordResetEmail = async (toEmail, resetUrl) => {
+-    if (!transporter) {
+-        throw new ApiError(500, "Email sending is not configured on this server");
+-    }
++/*
++ * Sends the password-reset email.
++ *
++ * Preferred: Brevo's HTTPS API (BREVO_API_KEY). Plain HTTPS on port 443 works
++ * on hosts that block SMTP ports (Render free tier blocks 25/465/587).
++ * Fallback: classic SMTP via nodemailer (SMTP_HOST/SMTP_USER/SMTP_PASS).
++ */
+ 
+-    await transporter.sendMail({
+-        from: process.env.MAIL_FROM || process.env.SMTP_USER,
+-        to: toEmail,
++const escapeHtml = (value) =>
++    String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
++
++// "ByteLog <no-reply@example.com>"  ->  { name: "ByteLog", email: "no-reply@example.com" }
++const parseSender = (value) => {
++    const match = /^\s*(?:"?([^"<]*?)"?\s*)?<([^>]+)>\s*$/.exec(value || "");
++    if (match) return { name: (match[1] || "ByteLog").trim() || "ByteLog", email: match[2].trim() };
++    return { name: "ByteLog", email: String(value || "").trim() };
++};
++
++const buildContent = (resetUrl) => {
++    const safeUrl = escapeHtml(resetUrl);
++    return {
+         subject: "Reset your ByteLog password",
+         text:
+             "We received a request to reset your ByteLog password. " +
+@@ -19,7 +32,7 @@ const sendPasswordResetEmail = async (toEmail, resetUrl) => {
+                 <h2 style="margin-bottom: 8px;">Reset your password</h2>
+                 <p>We received a request to reset your ByteLog password. This link expires in 30 minutes.</p>
+                 <p>
+-                    <a href="${resetUrl}"
++                    <a href="${safeUrl}"
+                        style="display:inline-block;margin:16px 0;padding:10px 24px;background:#FF2DAA;color:#fff;border-radius:999px;text-decoration:none;font-weight:600;">
+                         Reset Password
+                     </a>
+@@ -29,6 +42,57 @@ const sendPasswordResetEmail = async (toEmail, resetUrl) => {
+                 </p>
+             </div>
+         `,
++    };
++};
++
++const sendViaBrevo = async (toEmail, content) => {
++    const sender = parseSender(process.env.MAIL_FROM || process.env.SMTP_USER);
++
++    if (!sender.email) {
++        throw new ApiError(500, "MAIL_FROM is not set — it must be an address verified in Brevo");
++    }
++
++    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
++        method: "POST",
++        headers: {
++            "api-key": process.env.BREVO_API_KEY,
++            "content-type": "application/json",
++            accept: "application/json",
++        },
++        body: JSON.stringify({
++            sender,
++            to: [{ email: toEmail }],
++            subject: content.subject,
++            htmlContent: content.html,
++            textContent: content.text,
++        }),
++        signal: AbortSignal.timeout(10000),
++    });
++
++    if (!response.ok) {
++        const detail = await response.text().catch(() => "");
++        // Log the provider's reason server-side; never return it to the client.
++        console.error(`Brevo email API error ${response.status}: ${detail.slice(0, 300)}`);
++        throw new ApiError(502, "Could not send the reset email right now. Please try again later.");
++    }
++};
++
++const sendPasswordResetEmail = async (toEmail, resetUrl) => {
++    const content = buildContent(resetUrl);
++
++    if (process.env.BREVO_API_KEY) {
++        await sendViaBrevo(toEmail, content);
++        return;
++    }
++
++    if (!transporter) {
++        throw new ApiError(500, "Email sending is not configured on this server");
++    }
++
++    await transporter.sendMail({
++        from: process.env.MAIL_FROM || process.env.SMTP_USER,
++        to: toEmail,
++        ...content,
+     });
+ };
+ 
+diff --git a/backend/workers/blog.worker.js b/backend/workers/blog.worker.js
+index af4d0db..3a8b868 100644
+--- a/backend/workers/blog.worker.js
++++ b/backend/workers/blog.worker.js
+@@ -2,7 +2,7 @@ import "dotenv/config";
+ import path from "path";
+ import fs from "fs";
+ import { fileURLToPath } from "url";
+-import s3 from "../config/s3.js";
++import s3, { bucketName, buildPublicUrl } from "../config/s3.js";
+ import redis from "../config/redis.js";
+ import { Worker } from "bullmq";
+ import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+@@ -75,7 +75,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
+             }
+ 
+             const optimizedKey = `uploads/blogImage/blog-${blogId}.webp`;
+-            const fileUrl = `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${optimizedKey}`;
++            const fileUrl = buildPublicUrl(optimizedKey);
+ 
+             const { resolvedTempPath, tempFileExists } = await resolveTempFile(tempFilePath);
+ 
+@@ -106,7 +106,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
+ 
+                 await s3.send(
+                     new PutObjectCommand({
+-                        Bucket: process.env.AWS_BUCKET_NAME,
++                        Bucket: bucketName,
+                         Key: optimizedKey,
+                         Body: optimizedBuffer,
+                         ContentType: "image/webp",
+@@ -158,7 +158,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
+             }
+ 
+             const optimizedKey = `uploads/blogImage/blog-${blogId}-${job.id}.webp`;
+-            const fileUrl = `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${optimizedKey}`;
++            const fileUrl = buildPublicUrl(optimizedKey);
+ 
+             const { resolvedTempPath, tempFileExists } = await resolveTempFile(tempFilePath);
+ 
+@@ -188,7 +188,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
+                     try {
+                         await s3.send(
+                             new DeleteObjectCommand({
+-                                Bucket: process.env.AWS_BUCKET_NAME,
++                                Bucket: bucketName,
+                                 Key: oldCoverImageKey,
+                             })
+                         );
+@@ -200,7 +200,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
+ 
+                 await s3.send(
+                     new PutObjectCommand({
+-                        Bucket: process.env.AWS_BUCKET_NAME,
++                        Bucket: bucketName,
+                         Key: optimizedKey,
+                         Body: optimizedBuffer,
+                         ContentType: "image/webp",
+@@ -244,7 +244,7 @@ const delBlogImageWorker = new Worker("del-blog-img-processing", async (job) =>
+     try {
+         await s3.send(
+             new DeleteObjectCommand({
+-                Bucket: process.env.AWS_BUCKET_NAME,
++                Bucket: bucketName,
+                 Key: coverImageKey,
+             })
+         );
+diff --git a/frontend/package-lock.json b/frontend/package-lock.json
+index ce0191c..4a61df9 100644
+--- a/frontend/package-lock.json
++++ b/frontend/package-lock.json
+@@ -13,6 +13,7 @@
+         "@fortawesome/free-solid-svg-icons": "^7.1.0",
+         "@fortawesome/react-fontawesome": "^3.2.0",
+         "axios": "^1.13.4",
++        "dompurify": "^3.5.1",
+         "react": "^19.2.0",
+         "react-dom": "^19.2.0",
+         "react-router-dom": "^7.13.0"
+@@ -1574,6 +1575,13 @@
+         "@types/react": "^19.2.0"
+       }
+     },
++    "node_modules/@types/trusted-types": {
++      "version": "2.0.7",
++      "resolved": "https://registry.npmjs.org/@types/trusted-types/-/trusted-types-2.0.7.tgz",
++      "integrity": "sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==",
++      "license": "MIT",
++      "optional": true
++    },
+     "node_modules/@vitejs/plugin-react": {
+       "version": "5.1.3",
+       "resolved": "https://registry.npmjs.org/@vitejs/plugin-react/-/plugin-react-5.1.3.tgz",
+@@ -2155,6 +2163,15 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/dompurify": {
++      "version": "3.5.1",
++      "resolved": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.1.tgz",
++      "integrity": "sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==",
++      "license": "(MPL-2.0 OR Apache-2.0)",
++      "optionalDependencies": {
++        "@types/trusted-types": "^2.0.7"
++      }
++    },
+     "node_modules/dunder-proto": {
+       "version": "1.0.1",
+       "resolved": "https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz",
+diff --git a/frontend/package.json b/frontend/package.json
+index 1a24ab6..f14f4e9 100644
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -16,6 +16,7 @@
+     "@fortawesome/free-solid-svg-icons": "^7.1.0",
+     "@fortawesome/react-fontawesome": "^3.2.0",
+     "axios": "^1.13.4",
++    "dompurify": "^3.5.1",
+     "react": "^19.2.0",
+     "react-dom": "^19.2.0",
+     "react-router-dom": "^7.13.0"
+diff --git a/frontend/src/components/addBlog/markdown.jsx b/frontend/src/components/addBlog/markdown.jsx
+index 32bb133..dcd6f43 100644
+--- a/frontend/src/components/addBlog/markdown.jsx
++++ b/frontend/src/components/addBlog/markdown.jsx
+@@ -23,7 +23,9 @@ const inline = (text) => {
+       );
+     } else if (t.startsWith("[")) {
+       const label = t.slice(1, t.indexOf("]"));
+-      const href = t.slice(t.indexOf("(") + 1, -1);
++      const rawHref = t.slice(t.indexOf("(") + 1, -1).trim();
++      // only web, mail and in-page links — blocks javascript:/data: schemes
++      const href = /^(https?:\/\/|mailto:|\/|#)/i.test(rawHref) ? rawHref : "#";
+       nodes.push(
+         <a
+           key={key++}
+diff --git a/frontend/src/pages/BlogDetails.jsx b/frontend/src/pages/BlogDetails.jsx
+index 3d4ea4e..7fa5db5 100644
+--- a/frontend/src/pages/BlogDetails.jsx
++++ b/frontend/src/pages/BlogDetails.jsx
+@@ -25,6 +25,7 @@ import BlogActions from "../components/blogManage/BlogActions.jsx";
+ import DeleteBlogModal from "../components/blogManage/DeleteBlogModal.jsx";
+ import { isBlogOwner } from "../components/blogManage/blogOwnership.js";
+ import { getApiErrorMessage } from "../components/addBlog/apiError.js";
++import DOMPurify from "dompurify";
+ 
+ /* The backend may store markdown-subset text (what the Add Blog editor writes)
+    or ready-made HTML. Detect once and render accordingly — no format change. */
+@@ -194,7 +195,7 @@ const BlogDetails = () => {
+       return (
+         <div
+           className="prose prose-lg max-w-none text-base-content/80 prose-headings:font-barlow prose-headings:text-base-content prose-a:text-[#FF2DAA] prose-img:rounded-2xl"
+-          dangerouslySetInnerHTML={{ __html: content }}
++          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(content, { USE_PROFILES: { html: true } }) }}
+         />
+       );
+     }

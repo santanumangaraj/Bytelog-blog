@@ -25,6 +25,7 @@ import BlogActions from "../components/blogManage/BlogActions.jsx";
 import DeleteBlogModal from "../components/blogManage/DeleteBlogModal.jsx";
 import { isBlogOwner } from "../components/blogManage/blogOwnership.js";
 import { getApiErrorMessage } from "../components/addBlog/apiError.js";
+import DOMPurify from "dompurify";
 
 /* The backend may store markdown-subset text (what the Add Blog editor writes)
    or ready-made HTML. Detect once and render accordingly — no format change. */
@@ -194,7 +195,7 @@ const BlogDetails = () => {
       return (
         <div
           className="prose prose-lg max-w-none text-base-content/80 prose-headings:font-barlow prose-headings:text-base-content prose-a:text-[#FF2DAA] prose-img:rounded-2xl"
-          dangerouslySetInnerHTML={{ __html: content }}
+          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(content, { USE_PROFILES: { html: true } }) }}
         />
       );
     }

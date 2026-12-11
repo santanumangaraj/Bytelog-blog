@@ -93,10 +93,18 @@ DB_NAME=<from Aiven>
 
 CORS_ORIGIN=https://your-frontend-domain.vercel.app
 
-AWS_REGION=your-aws-region
-AWS_ACCESS_KEY_ID=<your ROTATED key>
-AWS_SECRET_ACCESS_KEY=<your ROTATED secret>
-AWS_BUCKET_NAME=your-bucket-name
+# Image storage — any S3-compatible provider (AWS S3, Cloudflare R2, Backblaze B2).
+# The old AWS_* names still work. For non-AWS providers also set S3_ENDPOINT and
+# S3_PUBLIC_BASE_URL (see backend/.env.example).
+S3_REGION=your-region
+S3_ACCESS_KEY_ID=<your ROTATED key>
+S3_SECRET_ACCESS_KEY=<your ROTATED secret>
+S3_BUCKET_NAME=your-bucket-name
+
+# Password-reset email over HTTPS (Render free blocks SMTP ports).
+# Brevo free plan: 300 emails/day, no card. MAIL_FROM must be a sender verified in Brevo.
+BREVO_API_KEY=<from Brevo dashboard>
+MAIL_FROM=ByteLog <your-verified-sender@example.com>
 
 REDIS_URL=<the rediss://... URL from Upstash>
 

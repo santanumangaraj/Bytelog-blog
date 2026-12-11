@@ -66,11 +66,12 @@ const countLikesPerBlog = async (blogIds) => {
 }
 
 const countUserStats = async () => {
-    const [total, admins] = await Promise.all([
+    const [total, admins, suspended] = await Promise.all([
         User.count(),
         User.count({ where: { role: "ADMIN" } }),
+        User.count({ where: { status: "suspended" } }),
     ])
-    return { total, admins }
+    return { total, admins, active: total - suspended, suspended }
 }
 
 export {

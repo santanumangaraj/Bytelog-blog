@@ -23,7 +23,9 @@ const inline = (text) => {
       );
     } else if (t.startsWith("[")) {
       const label = t.slice(1, t.indexOf("]"));
-      const href = t.slice(t.indexOf("(") + 1, -1);
+      const rawHref = t.slice(t.indexOf("(") + 1, -1).trim();
+      // only web, mail and in-page links — blocks javascript:/data: schemes
+      const href = /^(https?:\/\/|mailto:|\/|#)/i.test(rawHref) ? rawHref : "#";
       nodes.push(
         <a
           key={key++}

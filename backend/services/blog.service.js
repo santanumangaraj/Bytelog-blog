@@ -78,13 +78,30 @@ const publishBlog = async(userId,{title,content,status,tags},{coverImage})=>{
         return blog
 }
 
-const getBlogById = async ({blogId})=>{
+// Only the author or an admin may see a blog that isn't published.
+// Everyone else gets the same 404 as a blog that doesn't exist.
+const assertCanView = (blog, viewer) => {
+    if (blog.status === "published") return
+
+    const isOwner = viewer?.id !== undefined && blog.author === viewer.id
+    const isAdmin = viewer?.role === "ADMIN"
+
+    if (!isOwner && !isAdmin) {
+        throw new ApiError(404,"Blog not found!!")
+    }
+}
+
+const getBlogById = async ({blogId}, viewer)=>{
 
     if(!blogId){
         throw new ApiError(400,"Blog id is required")
     }
 
     const blog = await findBlogByPk(blogId)
+
+    if(blog){
+        assertCanView(blog, viewer)
+    }
 
     return blog;
 }
@@ -141,7 +158,7 @@ const getAllBlogs =async ({page=1,limit=10, query,tag,sortBy="createdAt",sortTyp
 
             const include = [{
                 association:"authorDetails",
-                attributes: ["id","username","fullName","email","avatarImageUrl"]
+                attributes: ["id","username","fullName","avatarImageUrl"]
             }, tagsInclude()]
 
 
@@ -182,8 +199,8 @@ const deleteABlog = async ({blogId},requester)=>{
         throw new ApiError(404,"Blog not found!!")
     }
 
-    if(getBlog.author !== requester.id && requester.role === "ADMIN"){
-        throw new ApiError(401,"Unauthorized to delete this blog")
+    if(getBlog.author !== requester.id && requester.role !== "ADMIN"){
+        throw new ApiError(403,"Unauthorized to delete this blog")
     }
 
     await deleteBlogs(getBlog);
@@ -212,12 +229,12 @@ const deleteABlog = async ({blogId},requester)=>{
     return getBlog
 }
 
-const getBlogBySlug = async({slug})=>{
+const getBlogBySlug = async({slug}, viewer)=>{
     if(!slug){
         throw new ApiError(400,"Slug is required")
     }
 
-    return await cacheAside({
+    const blog = await cacheAside({
         key: cacheKey.getBlogBySlug(slug),
         ttl:60 * 5,
         loader:async()=>{
@@ -232,6 +249,12 @@ const getBlogBySlug = async({slug})=>{
             return getBlog
         }
     })
+
+    // The cache holds the blog whatever its status; the visibility check runs
+    // on every request so a draft/archived blog never leaks from the cache.
+    assertCanView(blog, viewer)
+
+    return blog
 }
 
 const RELATED_BLOGS_LIMIT = 3
@@ -248,7 +271,7 @@ const getRelatedBlogs = async({blogId})=>{
 
             const blog = await findOneBlog({id:blogId}, [tagsInclude()])
 
-            if(!blog){
+            if(!blog || blog.status !== "published"){
                 throw new ApiError(404,"Blog not found")
             }
 
@@ -272,7 +295,7 @@ const getRelatedBlogs = async({blogId})=>{
                 ids: relatedBlogIds,
                 include: [{
                     association:"authorDetails",
-                    attributes: ["id","username","fullName","email","avatarImageUrl"]
+                    attributes: ["id","username","fullName","avatarImageUrl"]
                 }, tagsInclude()],
             })
 
@@ -416,11 +439,12 @@ const toggleBlogStatus =async ({blogId},{status},userId)=>{
     }
 
     const publishedAt = blog.status === "published" ? null : new Date();
-    if(blog.status === "published"){
-
-    }
 
     await updateBlog(blog,{status:status,publishedAt})
+
+    // Lists and the by-slug page are cached — drop them so a blog that was
+    // just unpublished stops showing up straight away.
+    await deleteCache("cache:blogs:*")
 
     return {blog,msg:"Blog Published status update successfully"}
 

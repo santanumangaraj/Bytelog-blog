@@ -24,9 +24,11 @@ if (smtpHost && smtpUser && smtpPass) {
         },
     });
 } else {
-    console.warn(
-        "⚠️  SMTP is not configured (SMTP_HOST/SMTP_USER/SMTP_PASS missing) — password-reset emails will fail until it's set in .env."
-    );
+    if (!process.env.BREVO_API_KEY) {
+        console.warn(
+            "⚠️  No email provider configured (set BREVO_API_KEY, or SMTP_HOST/SMTP_USER/SMTP_PASS) — password-reset emails will fail until one is set."
+        );
+    }
 }
 
 export default transporter;

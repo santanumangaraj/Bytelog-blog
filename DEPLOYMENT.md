@@ -93,9 +93,11 @@ DB_NAME=<from Aiven>
 
 CORS_ORIGIN=https://your-frontend-domain.vercel.app
 
-# Image storage — any S3-compatible provider (AWS S3, Cloudflare R2, Backblaze B2).
+# Image storage — any S3-compatible provider (AWS S3, Cloudflare R2, Backblaze B2, Tigris).
 # The old AWS_* names still work. For non-AWS providers also set S3_ENDPOINT and
-# S3_PUBLIC_BASE_URL (see backend/.env.example).
+# S3_PUBLIC_BASE_URL (see backend/.env.example). Free plans that only allow private
+# buckets work too: keep the bucket private and point S3_PUBLIC_BASE_URL at
+# https://<your-frontend>/api/v2/media (the API serves the images).
 S3_REGION=your-region
 S3_ACCESS_KEY_ID=<your ROTATED key>
 S3_SECRET_ACCESS_KEY=<your ROTATED secret>

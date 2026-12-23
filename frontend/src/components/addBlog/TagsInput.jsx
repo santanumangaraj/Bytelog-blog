@@ -4,6 +4,7 @@ import { faMagnifyingGlass, faXmark, faChevronDown } from "@fortawesome/free-sol
 import { PINK } from "../blog/blogUi.jsx";
 import { groupTags } from "../blog/tagGroups.js";
 import FieldError from "./FieldError.jsx";
+import { requestTag } from "../../routes/api.js";
 
 const MAX_TAGS = 5;
 
@@ -11,6 +12,7 @@ const MAX_TAGS = 5;
    `availableTags`, shown in topic groups, not a free-text field. */
 const TagsInput = ({ value = [], onChange, availableTags = [], error }) => {
   const [query, setQuery] = useState("");
+  const [asking, setAsking] = useState(null); // { name, sent, error } while the request form is open
   const atLimit = value.length >= MAX_TAGS;
 
   const toggleTag = (slug) => {
@@ -105,7 +107,7 @@ const TagsInput = ({ value = [], onChange, availableTags = [], error }) => {
                       {g.label}
                     </span>
                     <span className="flex items-center gap-2 font-semibold tracking-normal normal-case">
-                      {count ? `${count} picked` : `${g.tags.length} tags`}
+                      {count ? `${count} picked` : `${g.tags.length} tag${g.tags.length === 1 ? "" : "s"}`}
                       <FontAwesomeIcon icon={faChevronDown} className="text-[10px] transition-transform group-open:rotate-180" aria-hidden="true" />
                     </span>
                   </summary>
@@ -117,7 +119,56 @@ const TagsInput = ({ value = [], onChange, availableTags = [], error }) => {
         </>
       )}
 
-      <p className="mt-3 text-xs text-base-content/55">Pick up to {MAX_TAGS} tags that fit your post.</p>
+      <p className="mt-3 text-xs text-base-content/55">
+        Pick up to {MAX_TAGS} tags that fit your post.{" "}
+        {!asking && (
+          <button type="button" onClick={() => setAsking({ name: query.trim(), sent: "", error: "" })} className="font-semibold underline">
+            Missing a tag? Request it
+          </button>
+        )}
+      </p>
+
+      {asking && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const name = asking.name.trim();
+            if (name.length < 2) return setAsking({ ...asking, error: "Use 2 to 30 characters." });
+            try {
+              await requestTag({ name });
+              setAsking({ name: "", sent: name, error: "" });
+            } catch (err) {
+              setAsking({ ...asking, error: err?.response?.data?.message || "Couldn't send the request. Try again." });
+            }
+          }}
+          className="mt-2 rounded-2xl bg-base-200 p-3"
+        >
+          {asking.sent ? (
+            <p className="text-xs text-base-content/70">
+              Sent! An admin will review <b>{asking.sent}</b>. Once it&apos;s added you can pick it here.
+            </p>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                autoFocus
+                value={asking.name}
+                maxLength={30}
+                onChange={(e) => setAsking({ ...asking, name: e.target.value, error: "" })}
+                placeholder="Tag name, e.g. Rust"
+                aria-label="Tag to request"
+                className="input input-sm input-bordered h-9 min-w-0 flex-1 rounded-full"
+              />
+              <button type="submit" className="btn btn-sm h-9 rounded-full border-0 text-white" style={{ backgroundColor: PINK }}>
+                Send
+              </button>
+            </div>
+          )}
+          {asking.error && <p className="mt-2 text-xs text-error">{asking.error}</p>}
+          <button type="button" onClick={() => setAsking(null)} className="mt-2 text-xs text-base-content/55 underline">
+            Close
+          </button>
+        </form>
+      )}
       <FieldError message={error} />
     </div>
   );

@@ -1,7 +1,7 @@
 import { getAdminBlogsList, getAdminDashboardData, getAdminUsersList, removeShareImage, removeUser, setBlogStatusAsAdmin, setShareImage, setUserRole, setUserStatus, setUserTrust } from "../services/admin.service.js"
 import { getAdminReportsList, setReportStatus } from "../services/report.service.js"
 import { getSettings, updateSettingsSection } from "../services/settings.service.js"
-import { addTags, deleteTag, getAllTags, updateTag as saveTag } from "../services/tags.service.js"
+import { addTags, deleteTag, getAllTags, getTagRequests, reviewTagRequest, updateTag as saveTag } from "../services/tags.service.js"
 import { ApiResponse } from "../utils/ApiResponse.js"
 import { asyncHandler } from "../utils/asyncHandler.js"
 
@@ -102,6 +102,16 @@ const removeTag = asyncHandler(async(req,res)=>{
     return res.status(200).json(new ApiResponse(200,data,"Tag deleted"))
 })
 
+const fetchedTagRequests = asyncHandler(async(req,res)=>{
+    const data = await getTagRequests()
+    return res.status(200).json(new ApiResponse(200,data,"Tag requests loaded"))
+})
+
+const reviewTagRequestAsAdmin = asyncHandler(async(req,res)=>{
+    const data = await reviewTagRequest(req.user, req.params, req.body)
+    return res.status(200).json(new ApiResponse(200,data,data.status === "approved" ? `Added ${data.tag?.name}` : "Request rejected"))
+})
+
 const uploadShareImage = asyncHandler(async(req,res)=>{
     const data = await setShareImage(req.file)
     return res.status(200).json(new ApiResponse(200,data,"Share image updated"))
@@ -117,6 +127,8 @@ export {
     createTags,
     updateTag,
     removeTag,
+    fetchedTagRequests,
+    reviewTagRequestAsAdmin,
     uploadShareImage,
     deleteShareImage,
     fetchedAdminReports,

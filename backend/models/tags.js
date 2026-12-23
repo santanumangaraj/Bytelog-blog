@@ -19,6 +19,12 @@ export default (sequelize, DataTypes) => {
         allowNull: true,
         validate: { isIn: [["tech", "learning", "life", "ideas"]] },
       },
+      // Pinned by an admin (max 6): shown first in the tag picker and Browse by topic.
+      featured: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
       slug: {
         type: DataTypes.STRING,
         allowNull: false,

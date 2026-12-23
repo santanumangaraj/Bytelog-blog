@@ -106,12 +106,19 @@ export const getAdminTags = async () => (await API.get("/admin/tags")).data.data
 // tags: [{ name, group }]. Adds the ones that don't exist yet -> { created, skipped }
 export const addAdminTags = async (tags) => (await API.post("/admin/tags", { tags })).data.data;
 
-// changes: { name?, group? }. The tag's link (slug) never changes.
+// changes: { name?, group?, featured? }. The tag's link (slug) never changes.
 export const updateAdminTag = async (id, changes) => (await API.patch(`/admin/tags/${id}`, changes)).data.data;
 
 // moveTo: another tag id to give its posts first (optional).
 export const deleteAdminTag = async (id, moveTo) =>
   (await API.delete(`/admin/tags/${id}`, { params: moveTo ? { moveTo } : {} })).data.data;
+
+// Writers asking for a tag that does not exist yet (pending only).
+export const getAdminTagRequests = async () => (await API.get("/admin/tag-requests")).data.data;
+
+// action: "approve" (creates the tag in `group`) or "reject".
+export const reviewTagRequest = async (id, action, group) =>
+  (await API.patch(`/admin/tag-requests/${id}`, group === undefined ? { action } : { action, group })).data.data;
 
 /* ---------------- reports ---------------- */
 

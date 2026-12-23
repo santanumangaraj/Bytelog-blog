@@ -1,4 +1,4 @@
-import { getAllTags } from "../services/tags.service.js"
+import { getAllTags, requestTag } from "../services/tags.service.js"
 import { ApiResponse } from "../utils/ApiResponse.js"
 import { asyncHandler } from "../utils/asyncHandler.js"
 
@@ -15,6 +15,12 @@ const fetchedAllTags = asyncHandler(async(req,res)=>{
     )
 })
 
+const createTagRequest = asyncHandler(async(req,res)=>{
+    const data = await requestTag(req.user, req.body)
+    return res.status(201).json(new ApiResponse(201, data, "Thanks! An admin will review your tag request."))
+})
+
 export {
-    fetchedAllTags
+    fetchedAllTags,
+    createTagRequest
 }

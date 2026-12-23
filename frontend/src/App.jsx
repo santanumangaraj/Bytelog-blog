@@ -22,6 +22,7 @@ import Contact from "./pages/Contact"
 import AddBlog from "./pages/AddBlog"
 import Profile from "./pages/Profile.jsx"
 import BlogDetails from "./pages/BlogDetails"
+import TagPage from "./pages/TagPage.jsx"
 import EditBlog from "./pages/EditBlog.jsx"
 import BlogsLayout from "./layout/BlogsLayout"
 import ProtectedRoute from "./components/ProtectedRoute.jsx"
@@ -46,6 +47,7 @@ const App=()=>{
         </Route>
 
         <Route path="blog/:slug" element={<BlogDetails />} />
+        <Route path="tags/:slug" element={<TagPage />} />
         <Route path="/contact" element={<Contact/>}/>
       </Route>
       

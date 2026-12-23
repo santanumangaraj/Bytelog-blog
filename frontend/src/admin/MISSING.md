@@ -216,12 +216,15 @@ Editing (admins and readers, shared components in `src/components/profile/`):
 The profile opens from the name at the bottom of the admin sidebar.
 
 ### Tags: `getAdminTags()`: **wired**
-`GET /api/v2/admin/tags` → `[{ id, name, slug, blogCount }]`.
+`GET /api/v2/admin/tags` → `[{ id, name, slug, groupName, featured, blogCount, publishedCount }]`.
 - `POST /admin/tags` `{ tags: [{ name, group }] }` adds the ones that don't exist yet (names are compared without case) → `{ created, skipped }`.
-- `PATCH /admin/tags/:tagId` `{ name?, group? }` renames or regroups; the slug, and so every `/blogs?tag=` link, stays.
+- `PATCH /admin/tags/:tagId` `{ name?, group?, featured? }` renames, regroups or (un)features (max 6 featured, else 400); the slug, and so every `/tags/:slug` link, stays.
 - `DELETE /admin/tags/:tagId?moveTo=ID` removes the tag from its posts (posts are kept), optionally giving them another tag first.
 
-Writers still pick from this list; they can't create tags. Each tag has a group (`groupName`: tech, learning, life, ideas, or null for Other; list in `src/components/blog/tagGroups.js`), used by the editor picker, the Blogs filter, Browse by topic and Admin → Tags. `publishedCount` counts only published posts. `AdminTags.jsx` holds a 36-tag starter set (also in `seeders/seedTags.js`).
+- `GET /admin/tag-requests` → pending requests with `requester { id, username, fullName }`; `PATCH /admin/tag-requests/:requestId` `{ action: "approve" | "reject", group? }` (approve creates the tag).
+- `POST /api/v2/tags/requests` `{ name, group? }` (any signed-in writer): 409 if the tag exists or is already requested, 429 after 3 open requests.
+
+Writers still pick from this list; they can't create tags, only request one from the editor. Featured tags come first in the picker and Browse by topic. Public tag pages live at `/tags/:slug` (`src/pages/TagPage.jsx`); tag chips on cards and posts link there. Each tag has a group (`groupName`: tech, learning, life, ideas, or null for Other; list in `src/components/blog/tagGroups.js`), used by the editor picker, the Blogs filter, Browse by topic and Admin → Tags. `publishedCount` counts only published posts. `AdminTags.jsx` holds a 36-tag starter set (also in `seeders/seedTags.js`).
 
 ## Current state
 

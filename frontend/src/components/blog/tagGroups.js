@@ -7,11 +7,13 @@ export const TAG_GROUPS = [
 ];
 export const OTHER_GROUP = { key: "other", label: "Other", color: "#94A3B8" };
 
-// [{ ...group, tags }] in display order, skipping empty groups.
+export const groupKeyOf = (t) => (TAG_GROUPS.some((x) => x.key === t.groupName) ? t.groupName : "other");
+
+// [{ ...group, tags }] in display order, featured tags first, skipping empty groups.
 export const groupTags = (tags = []) =>
   [...TAG_GROUPS, OTHER_GROUP]
     .map((g) => ({
       ...g,
-      tags: tags.filter((t) => (TAG_GROUPS.some((x) => x.key === t.groupName) ? t.groupName : "other") === g.key),
+      tags: tags.filter((t) => groupKeyOf(t) === g.key).sort((a, b) => !!b.featured - !!a.featured),
     }))
     .filter((g) => g.tags.length);

@@ -10,7 +10,10 @@ const BrowseByTopic = ({ tags = [], activeTag, onPick }) => {
   const withPosts = tags.filter((t) => Number(t.publishedCount) > 0);
   const groups = groupTags(withPosts).map((g) => ({
     ...g,
-    tags: [...g.tags].sort((a, b) => Number(b.publishedCount) - Number(a.publishedCount)).slice(0, PER_GROUP),
+    // Featured tags first, then the most-read topics.
+    tags: [...g.tags]
+      .sort((a, b) => !!b.featured - !!a.featured || Number(b.publishedCount) - Number(a.publishedCount))
+      .slice(0, PER_GROUP),
   }));
   if (!groups.length) return null;
 

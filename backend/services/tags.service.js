@@ -7,6 +7,8 @@ import { cacheKey } from "../cache/cacheKey.js"
 import { deleteCache } from "./redisCache.js"
 
 const MAX_TAGS_PER_BLOG = 5
+const MAX_FEATURED = 6
+const MAX_OPEN_REQUESTS = 3
 
 // Tags are a fixed, admin-curated list (see seeders/seedTags.js) — users
 // pick from what already exists, they can never create a tag by typing one
@@ -100,8 +102,8 @@ const addTags = async (items) => {
     return { created, skipped }
 }
 
-// Renames and/or regroups. The slug (and so every /blogs?tag= link) never changes.
-const updateTag = async ({ tagId }, { name, group }) => {
+// Renames, regroups and/or (un)features. The slug (and so every link) never changes.
+const updateTag = async ({ tagId }, { name, group, featured }) => {
     const tag = await findTagByPk(tagId)
     if (!tag) throw new ApiError(404, "Tag not found")
     const changes = {}
@@ -112,6 +114,12 @@ const updateTag = async ({ tagId }, { name, group }) => {
         changes.name = clean
     }
     if (group !== undefined) changes.groupName = group
+    if (featured !== undefined) {
+        if (featured && !tag.featured && (await db.tags.count({ where: { featured: true } })) >= MAX_FEATURED) {
+            throw new ApiError(400, `You can feature up to ${MAX_FEATURED} tags. Unfeature one first.`)
+        }
+        changes.featured = featured
+    }
     await tag.update(changes)
     await clearTagCaches()
     return tag
@@ -139,7 +147,47 @@ const deleteTag = async ({ tagId }, { moveTo } = {}) => {
     return { id: tag.id, postsAffected: moved, movedTo: target ? target.name : null }
 }
 
+// ---- Writers asking for a new tag ----
+
+const requestTag = async (user, { name, group }) => {
+    const clean = name.trim()
+    if (await findOneTag({ name: clean })) throw new ApiError(409, "That tag already exists. Pick it from the list.")
+    if (await db.tagRequest.findOne({ where: { name: clean, status: "pending" } })) {
+        throw new ApiError(409, "Someone already asked for this tag. It's waiting for review.")
+    }
+    const open = await db.tagRequest.count({ where: { requestedBy: user.id, status: "pending" } })
+    if (open >= MAX_OPEN_REQUESTS) {
+        throw new ApiError(429, `You already have ${MAX_OPEN_REQUESTS} tag requests waiting. Try again once they're reviewed.`)
+    }
+    const request = await db.tagRequest.create({ name: clean, groupName: group ?? null, requestedBy: user.id })
+    return { id: request.id, name: request.name, status: request.status }
+}
+
+const getTagRequests = async () => {
+    return await db.tagRequest.findAll({
+        where: { status: "pending" },
+        include: [{ model: db.user, as: "requester", attributes: ["id", "username", "fullName"] }],
+        order: [["createdAt", "ASC"]],
+    })
+}
+
+// approve: creates the tag (in `group`, or the group the writer suggested); reject: just closes it.
+const reviewTagRequest = async (admin, { requestId }, { action, group }) => {
+    const request = await db.tagRequest.findOne({ where: { id: requestId, status: "pending" } })
+    if (!request) throw new ApiError(404, "Request not found or already reviewed")
+    let tag = null
+    if (action === "approve") {
+        const { created } = await addTags([{ name: request.name, group: group !== undefined ? group : request.groupName }])
+        tag = created[0] ?? (await findOneTag({ name: request.name }))
+    }
+    await request.update({ status: action === "approve" ? "approved" : "rejected", reviewedBy: admin.id, reviewedAt: new Date() })
+    return { id: request.id, status: request.status, tag }
+}
+
 export {
+    requestTag,
+    getTagRequests,
+    reviewTagRequest,
     addTags,
     updateTag,
     deleteTag,

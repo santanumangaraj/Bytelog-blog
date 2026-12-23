@@ -78,6 +78,8 @@ export const getRelatedBlogs = (blogId)=> API.get(`/blogs/${blogId}/related`)
 
 //tags route
 export const getAllTags = () => API.get("/tags");
+// Ask an admin to add a missing tag: { name, group? }
+export const requestTag = (data) => API.post("/tags/requests", data);
 
 //likes route
 export const getBlogLikeCount = (blogId) => API.get(`/likes/${blogId}/count`);

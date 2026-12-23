@@ -82,7 +82,7 @@ const BlogCard = ({ blog, onOpen, showStatus = false, onEdit, onDelete }) => (
                     {blog.tags.map((t) => (
                         <Link
                             key={t.slug}
-                            to={`/blogs?tag=${t.slug}`}
+                            to={`/tags/${t.slug}`}
                             onClick={(e) => e.stopPropagation()}
                             className="badge badge-outline badge-sm rounded-full text-[11px] font-medium hover:border-current"
                             style={{ color: PINK, borderColor: `${PINK}55` }}

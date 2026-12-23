@@ -26,7 +26,7 @@ const SECTIONS = [
     title: "Content",
     items: [
       { to: "/admin/blogs", label: "Blogs", icon: faFileLines, badge: "pending" },
-      { to: "/admin/tags", label: "Tags", icon: faTags },
+      { to: "/admin/tags", label: "Tags", icon: faTags, badge: "tagRequests" },
       { to: "/admin/reports", label: "Reports", icon: faFlag, badge: "reports" },
     ],
   },
@@ -34,13 +34,13 @@ const SECTIONS = [
   { title: "Site", items: [{ to: "/admin/settings", label: "Settings", icon: faGear }] },
 ];
 
-const BADGE_STYLE = { pending: PINK, reports: "#EF4444" };
-const BADGE_LABEL = { pending: "waiting for review", reports: "open reports" };
+const BADGE_STYLE = { pending: PINK, reports: "#EF4444", tagRequests: PINK };
+const BADGE_LABEL = { pending: "waiting for review", reports: "open reports", tagRequests: "tag requests" };
 
-// Posts in review, open reports and maintenance mode, refreshed on every page change.
+// Posts in review, open reports, tag requests and maintenance mode, refreshed on every page change.
 const useSidebarStatus = () => {
   const { pathname } = useLocation();
-  const [status, setStatus] = useState({ pending: 0, reports: 0, maintenance: false });
+  const [status, setStatus] = useState({ pending: 0, reports: 0, tagRequests: 0, maintenance: false });
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const refresh = () => setTick((t) => t + 1);
@@ -52,10 +52,12 @@ const useSidebarStatus = () => {
       api.getAdminBlogs({ status: "pending", limit: 1 }),
       api.getAdminReports({ status: "pending", limit: 1 }),
       getPublicSettings(),
-    ]).then(([blogs, reports, site]) =>
+      api.getAdminTagRequests(),
+    ]).then(([blogs, reports, site, tagRequests]) =>
       setStatus((prev) => ({
         pending: blogs.status === "fulfilled" ? unwrap(blogs.value)?.stats?.pending ?? 0 : prev.pending,
         reports: reports.status === "fulfilled" ? unwrap(reports.value)?.counts?.pending ?? 0 : prev.reports,
+        tagRequests: tagRequests.status === "fulfilled" ? (unwrap(tagRequests.value) ?? []).length : prev.tagRequests,
         maintenance: site.status === "fulfilled" ? !!site.value.data?.data?.maintenanceMode : prev.maintenance,
       })),
     );

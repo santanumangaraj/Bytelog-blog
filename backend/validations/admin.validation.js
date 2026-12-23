@@ -96,7 +96,22 @@ const addTagsSchema = Joi.object({
         .min(1).max(60).required(),
 })
 
-const updateTagSchema = Joi.object({ name: tagName.optional(), group: tagGroup.optional() }).or("name", "group")
+const updateTagSchema = Joi.object({
+    name: tagName.optional(),
+    group: tagGroup.optional(),
+    featured: Joi.boolean().optional(),
+}).or("name", "group", "featured")
+
+const tagRequestSchema = Joi.object({ name: tagName.required(), group: tagGroup.optional() })
+
+const tagRequestIdParamSchema = Joi.object({
+    requestId: Joi.number().integer().positive().required(),
+})
+
+const reviewTagRequestSchema = Joi.object({
+    action: Joi.string().valid("approve", "reject").required(),
+    group: tagGroup.optional(),
+})
 
 const tagIdParamSchema = Joi.object({
     tagId: Joi.number().integer().positive().required(),
@@ -111,6 +126,9 @@ export {
     updateTagSchema,
     tagIdParamSchema,
     deleteTagQuerySchema,
+    tagRequestSchema,
+    tagRequestIdParamSchema,
+    reviewTagRequestSchema,
     setUserTrustSchema,
     getAdminBlogsSchema,
     getAdminUsersSchema,

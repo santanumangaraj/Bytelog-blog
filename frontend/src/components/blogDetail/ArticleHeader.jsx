@@ -9,7 +9,7 @@ const ArticleHeader = ({ blog }) => (
         {blog.tags.map((t) => (
           <Link
             key={t.slug}
-            to={`/blogs?tag=${t.slug}`}
+            to={`/tags/${t.slug}`}
             className="badge badge-lg border-0 text-[11px] font-semibold tracking-[0.2em] text-white uppercase"
             style={{ backgroundColor: PINK }}
           >

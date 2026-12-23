@@ -8,12 +8,13 @@ const { sequelize } = db;
 // Tags are a fixed, admin-curated list — users pick from these, they never
 // type in new ones (see tags.service.js#attachTagsToBlog). Add/remove
 // categories here and re-run this script to update the set.
+// Admins can also manage tags from Admin → Tags (same starter set there).
 const PREDEFINED_TAGS = [
-    "Technology",
-    "Programming",
-    "Career",
-    "Design",
-    "Personal",
+    "Technology", "Programming", "Career", "Design", "Personal", "React",
+    "JavaScript", "TypeScript", "Node.js", "Python", "CSS", "Databases", "DevOps", "Cloud", "APIs", "Security", "AI & ML", "Mobile", "Open Source", "Web Development",
+    "Tutorials", "Beginners", "Productivity", "Freelancing", "Startups", "Interviews",
+    "Lifestyle", "Travel", "Food", "Health & Fitness", "Books", "Movies & TV", "Music", "Photography", "Sports", "Gaming",
+    "Business", "Finance", "Education", "Science", "Opinion", "News",
 ];
 
 const run = async () => {

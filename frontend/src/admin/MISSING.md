@@ -215,6 +215,14 @@ Editing (admins and readers, shared components in `src/components/profile/`):
 
 The profile opens from the name at the bottom of the admin sidebar.
 
+### Tags: `getAdminTags()`: **wired**
+`GET /api/v2/admin/tags` → `[{ id, name, slug, blogCount }]`.
+- `POST /admin/tags` `{ names: [...] }` adds the ones that don't exist yet (names are compared without case) → `{ created, skipped }`.
+- `PATCH /admin/tags/:tagId` `{ name }` renames; the slug, and so every `/blogs?tag=` link, stays.
+- `DELETE /admin/tags/:tagId?moveTo=ID` removes the tag from its posts (posts are kept), optionally giving them another tag first.
+
+Writers still pick from this list; they can't create tags. `AdminTags.jsx` holds a 36-tag starter set (also in `seeders/seedTags.js`).
+
 ## Current state
 
 Every admin page is **live** (`backend/routes/admin.route.js`, every route
@@ -223,7 +231,6 @@ profile. All checked against a real MySQL + Redis with the repo's migrations.
 
 ## Not built yet
 
-- **Tags:** only `GET /api/v2/tags` exists; there is no create/delete route.
 - **Settings left out:** see the Settings section above.
 
 ## Component/design notes for future maintainers

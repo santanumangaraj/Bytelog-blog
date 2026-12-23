@@ -74,10 +74,6 @@ import adminRouter from "./routes/admin.route.js"
 import mediaRouter from "./routes/media.route.js"
 import { errorHandler } from "./middlewares/error.middleware.js";
 
-app.use("/home",(req,res)=>{
-    res.send("Welcome")
-})
-
 app.get("/health", async (req, res) => {
     try {
         await db.sequelize.authenticate();

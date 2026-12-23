@@ -20,6 +20,10 @@ export const verifyJWT = asyncHandler(async (req , _ , next)=>{
             throw new ApiError(401, "Invalid Access Token")
         }
 
+        if(user.status === "suspended"){
+            throw new ApiError(401, "This account has been suspended")
+        }
+
         req.user = user;
         next()
     }catch(error){
@@ -44,7 +48,7 @@ export const optionalAuth = asyncHandler(async (req, _, next) => {
         if (token) {
             const decodedToken = jwt.verify(token, process.env.JWT_ACCESS_SECRET)
             const user = await findUserByPk(decodedToken?.id)
-            if (user) req.user = user
+            if (user && user.status !== "suspended") req.user = user
         }
     } catch {
         // expired/invalid token on a public route = treat as anonymous

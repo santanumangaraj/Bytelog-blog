@@ -110,15 +110,11 @@ against real data once `getAdminBlogs` returns real rows with real slugs.
 (`backend/routes/admin.route.js`). `role`/`status` are only sent when
 actually filtering.
 
-**Caveat, resolved pragmatically rather than fixed:** the `user` model
-(`backend/models/user.js`) has no `status` column — only `role`,
-`failedLoginAttempts`, `lockUntil`. There's no real "active/suspended"
-concept on the backend. `getAdminUsersList` (`admin.service.js`) reports
-every user as `status: "active"`, `stats.active = stats.total`,
-`stats.suspended = 0`, and short-circuits `status=suspended` to an empty
-result rather than pretending to filter. `updateAdminUserStatus` (the
-suspend/reactivate mutation) is still a stub — wiring it for real requires
-actually adding that column first.
+**User status:** `users.status` (`"active" | "suspended"`) is a real column
+(migration `20260904115754-add-status-in-user.js`). `getAdminUsersList`
+filters on it, and the backend enforces it: a suspended user can't log in,
+refresh a session, or pass `verifyJWT`. `updateAdminUserStatus` (the
+suspend/reactivate mutation) is still a stub — it needs a backend route.
 
 `updateAdminUserRole(id, role)`, `updateAdminUserStatus(id, status)`,
 `deleteAdminUser(id)` — still **stubs** (`null`).

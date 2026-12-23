@@ -77,10 +77,12 @@ const logout = asyncHandler(async (req ,res)=>{
 
 const changePassword = asyncHandler(async(req,res)=>{
 
-    await changeUserPassword(req.body,req.user?.id)
+    const { accessToken, refreshToken } = await changeUserPassword(req.body,req.user?.id)
 
     return res
     .status(200)
+    .cookie("accessToken",accessToken,accessTokenCookieOptions())
+    .cookie("refreshToken",refreshToken,refreshTokenCookieOptions())
     .json(
         new ApiResponse(200,{},"Password changed successfully")
     )

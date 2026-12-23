@@ -3,7 +3,7 @@ import { verifyJWT, verifyAdmin } from "../middlewares/auth.middleware.js"
 import { doValidate } from "../middlewares/validate.middleware.js"
 import { uploadAvatar } from "../middlewares/multer.middleware.js"
 import { fetchedAdminTags, createTags, updateTag, removeTag, deleteShareImage, uploadShareImage, changeBlogStatus, changeReportStatus, changeUserRole, changeUserStatus, changeUserTrust, deleteUser, fetchedAdminBlogs, fetchedAdminDashboard, fetchedAdminReports, fetchedAdminSettings, fetchedAdminUsers, saveSettingsSection } from "../controllers/admin.controller.js"
-import { addTagsSchema, renameTagSchema, tagIdParamSchema, deleteTagQuerySchema, getAdminBlogsSchema, getAdminDashboardSchema, getAdminUsersSchema, setUserRoleSchema, setUserStatusSchema, setUserTrustSchema, userIdParamSchema } from "../validations/admin.validation.js"
+import { addTagsSchema, updateTagSchema, tagIdParamSchema, deleteTagQuerySchema, getAdminBlogsSchema, getAdminDashboardSchema, getAdminUsersSchema, setUserRoleSchema, setUserStatusSchema, setUserTrustSchema, userIdParamSchema } from "../validations/admin.validation.js"
 import { getBlogByIdSchema, toggleStatusBodySchema } from "../validations/blog.validation.js"
 import { getAdminReportsSchema, reportIdParamSchema, setReportStatusSchema, settingsSectionParamSchema } from "../validations/report.validation.js"
 const router = Router()
@@ -27,7 +27,7 @@ router.patch("/reports/:reportId/status", doValidate(reportIdParamSchema, "param
 
 router.get("/tags", fetchedAdminTags)
 router.post("/tags", doValidate(addTagsSchema), createTags)
-router.patch("/tags/:tagId", doValidate(tagIdParamSchema, "params"), doValidate(renameTagSchema), updateTag)
+router.patch("/tags/:tagId", doValidate(tagIdParamSchema, "params"), doValidate(updateTagSchema), updateTag)
 router.delete("/tags/:tagId", doValidate(tagIdParamSchema, "params"), doValidate(deleteTagQuerySchema, "query"), removeTag)
 
 router.get("/settings", fetchedAdminSettings)

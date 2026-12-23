@@ -4,6 +4,7 @@ import { getAllBlogs, getAllTags } from "../routes/api.js";
 import { Reveal, SectionHeading } from "../components/blog/blogUi.jsx";
 import BlogHero from "../components/blog/BlogHero.jsx";
 import BlogFilters from "../components/blog/BlogFilters.jsx";
+import BrowseByTopic from "../components/blog/BrowseByTopic.jsx";
 import FeaturedBlog from "../components/blog/FeaturedBlog.jsx";
 import BlogCard from "../components/blog/BlogCard.jsx";
 import BlogSkeleton from "../components/blog/BlogSkeleton.jsx";
@@ -135,6 +136,12 @@ const Blogs = () => {
                         onReset={handleReset}
                     />
                 </div>
+
+                <BrowseByTopic
+                    tags={availableTags}
+                    activeTag={form.tag}
+                    onPick={(tag) => setForm((p) => ({ ...p, tag, page: 1 }))}
+                />
 
                 <div className="mt-14">
                     {loading ? (

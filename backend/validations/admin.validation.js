@@ -88,11 +88,15 @@ const setUserTrustSchema = Joi.object({
 
 const tagName = Joi.string().trim().min(2).max(30)
 
+const tagGroup = Joi.string().valid("tech", "learning", "life", "ideas").allow(null)
+
 const addTagsSchema = Joi.object({
-    names: Joi.array().items(tagName.required()).min(1).max(60).required(),
+    tags: Joi.array()
+        .items(Joi.object({ name: tagName.required(), group: tagGroup.optional() }))
+        .min(1).max(60).required(),
 })
 
-const renameTagSchema = Joi.object({ name: tagName.required() })
+const updateTagSchema = Joi.object({ name: tagName.optional(), group: tagGroup.optional() }).or("name", "group")
 
 const tagIdParamSchema = Joi.object({
     tagId: Joi.number().integer().positive().required(),
@@ -104,7 +108,7 @@ const deleteTagQuerySchema = Joi.object({
 
 export {
     addTagsSchema,
-    renameTagSchema,
+    updateTagSchema,
     tagIdParamSchema,
     deleteTagQuerySchema,
     setUserTrustSchema,

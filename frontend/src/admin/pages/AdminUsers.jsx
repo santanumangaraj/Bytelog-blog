@@ -180,7 +180,7 @@ const AdminUsers = () => {
       align: "right",
       width: "w-12",
       render: (row) => (
-        <AdminActionMenu
+        <AdminActionMenu title={row.name}
           actions={[
             { label: "View Profile", icon: faEye, onClick: () => setViewTarget(row) },
             { label: "View Blogs", icon: faFileLines, onClick: () => navigate(`/admin/blogs?author=${encodeURIComponent(row.name)}`) },

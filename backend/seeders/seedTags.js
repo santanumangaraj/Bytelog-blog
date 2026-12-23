@@ -9,19 +9,18 @@ const { sequelize } = db;
 // type in new ones (see tags.service.js#attachTagsToBlog). Add/remove
 // categories here and re-run this script to update the set.
 // Admins can also manage tags from Admin → Tags (same starter set there).
-const PREDEFINED_TAGS = [
-    "Technology", "Programming", "Career", "Design", "Personal", "React",
-    "JavaScript", "TypeScript", "Node.js", "Python", "CSS", "Databases", "DevOps", "Cloud", "APIs", "Security", "AI & ML", "Mobile", "Open Source", "Web Development",
-    "Tutorials", "Beginners", "Productivity", "Freelancing", "Startups", "Interviews",
-    "Lifestyle", "Travel", "Food", "Health & Fitness", "Books", "Movies & TV", "Music", "Photography", "Sports", "Gaming",
-    "Business", "Finance", "Education", "Science", "Opinion", "News",
-];
+const GROUPED_TAGS = {
+    tech: ["Technology", "Programming", "React", "Design", "JavaScript", "TypeScript", "Node.js", "Python", "CSS", "Databases", "DevOps", "Cloud", "APIs", "Security", "AI & ML", "Mobile", "Open Source", "Web Development"],
+    learning: ["Career", "Tutorials", "Beginners", "Productivity", "Freelancing", "Startups", "Interviews"],
+    life: ["Personal", "Lifestyle", "Travel", "Food", "Health & Fitness", "Books", "Movies & TV", "Music", "Photography", "Sports", "Gaming"],
+    ideas: ["Business", "Finance", "Education", "Science", "Opinion", "News"],
+};
 
 const run = async () => {
     await sequelize.authenticate();
     console.log("✅ Database connected");
 
-    for (const name of PREDEFINED_TAGS) {
+    for (const [groupName, name] of Object.entries(GROUPED_TAGS).flatMap(([g, names]) => names.map((n) => [g, n]))) {
         const existing = await findOneTag({ name });
 
         if (existing) {
@@ -30,7 +29,7 @@ const run = async () => {
         }
 
         const slug = await createUniqueTagSlug(name);
-        await createTag({ name, slug });
+        await createTag({ name, slug, groupName });
         console.log(`➕ Created tag: ${name} (${slug})`);
     }
 

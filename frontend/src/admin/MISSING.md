@@ -217,11 +217,11 @@ The profile opens from the name at the bottom of the admin sidebar.
 
 ### Tags: `getAdminTags()`: **wired**
 `GET /api/v2/admin/tags` → `[{ id, name, slug, blogCount }]`.
-- `POST /admin/tags` `{ names: [...] }` adds the ones that don't exist yet (names are compared without case) → `{ created, skipped }`.
-- `PATCH /admin/tags/:tagId` `{ name }` renames; the slug, and so every `/blogs?tag=` link, stays.
+- `POST /admin/tags` `{ tags: [{ name, group }] }` adds the ones that don't exist yet (names are compared without case) → `{ created, skipped }`.
+- `PATCH /admin/tags/:tagId` `{ name?, group? }` renames or regroups; the slug, and so every `/blogs?tag=` link, stays.
 - `DELETE /admin/tags/:tagId?moveTo=ID` removes the tag from its posts (posts are kept), optionally giving them another tag first.
 
-Writers still pick from this list; they can't create tags. `AdminTags.jsx` holds a 36-tag starter set (also in `seeders/seedTags.js`).
+Writers still pick from this list; they can't create tags. Each tag has a group (`groupName`: tech, learning, life, ideas, or null for Other; list in `src/components/blog/tagGroups.js`), used by the editor picker, the Blogs filter, Browse by topic and Admin → Tags. `publishedCount` counts only published posts. `AdminTags.jsx` holds a 36-tag starter set (also in `seeders/seedTags.js`).
 
 ## Current state
 

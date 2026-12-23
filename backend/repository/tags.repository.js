@@ -22,6 +22,12 @@ const findAllTags = async () => {
                     ),
                     "blogCount",
                 ],
+                [
+                    db.sequelize.literal(
+                        "(SELECT COUNT(*) FROM `blogTags` AS bt INNER JOIN `blogs` AS b ON b.id = bt.blogId WHERE bt.tagId = `tags`.`id` AND b.status = 'published' AND b.deletedAt IS NULL)"
+                    ),
+                    "publishedCount",
+                ],
             ],
         },
         order: [["name", "ASC"]],

@@ -79,35 +79,40 @@ const clearTagCaches = async () => {
     await deleteCache("cache:blogs:*")
 }
 
-// Adds every name that doesn't exist yet (MySQL compares names without
-// case, so "react" and "React" count as the same tag).
-const addTags = async (names) => {
+// Adds every tag whose name doesn't exist yet (MySQL compares names without
+// case, so "react" and "React" count as the same tag). items: [{ name, group }]
+const addTags = async (items) => {
     const created = []
     const skipped = []
     const seen = new Set()
-    for (const raw of names) {
-        const name = raw.trim()
+    for (const item of items) {
+        const name = item.name.trim()
         if (seen.has(name.toLowerCase())) continue
         seen.add(name.toLowerCase())
         if (await findOneTag({ name })) {
             skipped.push(name)
             continue
         }
-        const tag = await createTag({ name, slug: await createUniqueTagSlug(name) })
+        const tag = await createTag({ name, groupName: item.group ?? null, slug: await createUniqueTagSlug(name) })
         created.push(tag)
     }
     if (created.length) await clearTagCaches()
     return { created, skipped }
 }
 
-// Only the name changes; the slug (and so every /blogs?tag= link) stays.
-const renameTag = async ({ tagId }, { name }) => {
+// Renames and/or regroups. The slug (and so every /blogs?tag= link) never changes.
+const updateTag = async ({ tagId }, { name, group }) => {
     const tag = await findTagByPk(tagId)
     if (!tag) throw new ApiError(404, "Tag not found")
-    const clean = name.trim()
-    const other = await findOneTag({ name: clean })
-    if (other && other.id !== tag.id) throw new ApiError(409, "A tag with that name already exists")
-    await tag.update({ name: clean })
+    const changes = {}
+    if (name !== undefined) {
+        const clean = name.trim()
+        const other = await findOneTag({ name: clean })
+        if (other && other.id !== tag.id) throw new ApiError(409, "A tag with that name already exists")
+        changes.name = clean
+    }
+    if (group !== undefined) changes.groupName = group
+    await tag.update(changes)
     await clearTagCaches()
     return tag
 }
@@ -136,7 +141,7 @@ const deleteTag = async ({ tagId }, { moveTo } = {}) => {
 
 export {
     addTags,
-    renameTag,
+    updateTag,
     deleteTag,
     normalizeTagSlugs,
     attachTagsToBlog,

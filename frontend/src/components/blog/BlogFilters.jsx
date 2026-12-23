@@ -1,6 +1,7 @@
 import React from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faMagnifyingGlass, faRotateRight } from "@fortawesome/free-solid-svg-icons";
+import { groupTags } from "./tagGroups.js";
 
 const BlogFilters = ({
     query,
@@ -40,10 +41,15 @@ const BlogFilters = ({
                         aria-label="Filter by tag"
                     >
                         <option value="">All tags</option>
-                        {availableTags.map((t) => (
-                            <option key={t.slug} value={t.slug}>
-                                {t.name}
-                            </option>
+                        {groupTags(availableTags).map((g) => (
+                            <optgroup key={g.key} label={g.label}>
+                                {g.tags.map((t) => (
+                                    <option key={t.slug} value={t.slug}>
+                                        {t.name}
+                                        {Number(t.publishedCount) > 0 ? ` (${t.publishedCount})` : ""}
+                                    </option>
+                                ))}
+                            </optgroup>
                         ))}
                     </select>
                 )}

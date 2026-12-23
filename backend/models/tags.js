@@ -13,6 +13,12 @@ export default (sequelize, DataTypes) => {
           notEmpty: { msg: "name can't be empty" },
         },
       },
+      // Topic group: "tech" | "learning" | "life" | "ideas"; null = Other.
+      groupName: {
+        type: DataTypes.STRING(20),
+        allowNull: true,
+        validate: { isIn: [["tech", "learning", "life", "ideas"]] },
+      },
       slug: {
         type: DataTypes.STRING,
         allowNull: false,

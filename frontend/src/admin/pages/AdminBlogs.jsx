@@ -181,7 +181,7 @@ const AdminBlogs = () => {
               </button>
             </>
           )}
-        <AdminActionMenu
+        <AdminActionMenu title={row.title}
           actions={[
             ...(row.status === "pending"
               ? [

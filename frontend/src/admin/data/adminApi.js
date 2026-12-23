@@ -103,11 +103,11 @@ export const deleteAdminUser = async (id) =>
 // GET /api/v2/admin/tags -> [{ id, name, slug, blogCount }]
 export const getAdminTags = async () => (await API.get("/admin/tags")).data.data;
 
-// Adds the names that don't exist yet -> { created, skipped }
-export const addAdminTags = async (names) => (await API.post("/admin/tags", { names })).data.data;
+// tags: [{ name, group }]. Adds the ones that don't exist yet -> { created, skipped }
+export const addAdminTags = async (tags) => (await API.post("/admin/tags", { tags })).data.data;
 
-// Renames only; the tag's link (slug) stays the same.
-export const renameAdminTag = async (id, name) => (await API.patch(`/admin/tags/${id}`, { name })).data.data;
+// changes: { name?, group? }. The tag's link (slug) never changes.
+export const updateAdminTag = async (id, changes) => (await API.patch(`/admin/tags/${id}`, changes)).data.data;
 
 // moveTo: another tag id to give its posts first (optional).
 export const deleteAdminTag = async (id, moveTo) =>

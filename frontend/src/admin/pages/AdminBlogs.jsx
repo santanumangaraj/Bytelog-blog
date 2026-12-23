@@ -9,7 +9,7 @@ import {
   faTrashCan,
   faArrowRightArrowLeft,
 } from "@fortawesome/free-solid-svg-icons";
-import { api, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
+import { api, errorMessage, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
 import AdminStatCard from "../components/AdminStatCard.jsx";
 import AdminTable from "../components/AdminTable.jsx";
@@ -84,13 +84,24 @@ const AdminBlogs = () => {
 
   const setFilter = (patch) => setFilters((prev) => ({ ...prev, ...patch, page: patch.page ?? 1 }));
 
+  // Shown inside whichever modal's action failed; cleared when it closes.
+  const [actionError, setActionError] = useState("");
+  const closeModals = () => {
+    setDeleteTarget(null);
+    setStatusTarget(null);
+    setActionError("");
+  };
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    setActionError("");
     try {
       await api.deleteAdminBlog(deleteTarget.id);
-      setDeleteTarget(null);
+      closeModals();
       load(true);
+    } catch (err) {
+      setActionError(errorMessage(err));
     } finally {
       setDeleting(false);
     }
@@ -104,10 +115,13 @@ const AdminBlogs = () => {
   const confirmStatusChange = async () => {
     if (!statusTarget) return;
     setStatusSaving(true);
+    setActionError("");
     try {
       await api.updateAdminBlogStatus(statusTarget.id, nextStatus);
-      setStatusTarget(null);
+      closeModals();
       load(true);
+    } catch (err) {
+      setActionError(errorMessage(err));
     } finally {
       setStatusSaving(false);
     }
@@ -225,9 +239,11 @@ const AdminBlogs = () => {
         confirmLabel="Delete"
         variant="danger"
         loading={deleting}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={closeModals}
         onConfirm={confirmDelete}
-      />
+      >
+        {actionError && <p className="text-sm text-error">{actionError}</p>}
+      </AdminConfirmModal>
 
       <AdminConfirmModal
         open={Boolean(statusTarget)}
@@ -236,9 +252,10 @@ const AdminBlogs = () => {
         confirmLabel="Save"
         variant="default"
         loading={statusSaving}
-        onCancel={() => setStatusTarget(null)}
+        onCancel={closeModals}
         onConfirm={confirmStatusChange}
       >
+        {actionError && <p className="mb-2 text-sm text-error">{actionError}</p>}
         <select
           value={nextStatus}
           onChange={(e) => setNextStatus(e.target.value)}

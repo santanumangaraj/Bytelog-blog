@@ -43,7 +43,9 @@ const updateBlogBodySchema = Joi.object({
         .items(Joi.string().trim().min(2).max(30))
         .max(5)
         .optional(),
-}).or("title", "content", "excerpt", "tags");
+    // Admins only: change the date a post shows (see publishSchema).
+    date: Joi.date().iso().max("now").optional(),
+}).or("title", "content", "excerpt", "tags", "date");
 
 const toggleStatusBodySchema = Joi.object({
     status: Joi.string().valid("draft", "published", "archived").required()

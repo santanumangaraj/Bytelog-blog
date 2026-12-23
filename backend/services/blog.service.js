@@ -389,13 +389,13 @@ const getUserBlogs = async(userId,{page=1,limit=10, query,tag,sortBy="createdAt"
     return AllUsersBlogsdata
 }
 
-const updateABlog = async({blogId},{title,content,excerpt,tags},userId,files)=>{
+const updateABlog = async({blogId},{title,content,excerpt,tags,date},userId,files,role)=>{
 
     if (!blogId) {
         throw new ApiError(400, "Blog id is required")
     }
 
-    if (!title && !excerpt && !content && tags === undefined) {
+    if (!title && !excerpt && !content && tags === undefined && !date) {
         throw new ApiError(400, "At least one field is required")
     }
 
@@ -409,11 +409,19 @@ const updateABlog = async({blogId},{title,content,excerpt,tags},userId,files)=>{
         throw new ApiError(403, "Unauthorized access!! Blog can be updated by author only")
     }
 
+    if (date && role !== "ADMIN") {
+        throw new ApiError(403, "Only admins can set a post's date")
+    }
+
     await updateBlog(targetBlog, {
         title,
         excerpt,
-        content
+        content,
+        // the shown date; a published post's publish date moves with it
+        ...(date && targetBlog.status === "published" ? { publishedAt: date } : {}),
     })
+    // instance updates ignore createdAt (Sequelize keeps it read-only), so set it directly
+    if(date) await targetBlog.constructor.update({ createdAt: date }, { where: { id: targetBlog.id }, silent: true })
 
     if(tags !== undefined){
         await attachTagsToBlog(targetBlog, tags)

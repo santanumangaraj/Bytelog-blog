@@ -126,13 +126,17 @@ admin can't lock everyone out):
 
 A failed action keeps its modal open and shows the server's message.
 
-### Reports — `getAdminReports({ page, limit, status })`
+### Reports — `getAdminReports({ page, limit, status })` — **wired**
+`GET /api/v2/admin/reports?page&limit&status`
 ```js
 {
   rows: [{
     id, targetType,                   // "blog" | "user"
-    targetId, targetTitle,            // targetTitle: blog title or user name
-    reportedBy, reason, details,
+    targetId, targetTitle,            // blog title or user name; "Deleted blog/user" if gone
+    targetSlug, targetStatus,         // blogs only (null for users)
+    reportedBy,                       // reporter's name
+    reason,                           // readable label, e.g. "Harassment or hate"
+    details,                          // may be null
     status,                           // "pending" | "resolved" | "dismissed"
     createdAt,
   }],
@@ -140,45 +144,87 @@ A failed action keeps its modal open and shows the server's message.
   counts: { all, pending, resolved, dismissed },
 }
 ```
-`updateAdminReportStatus(id, status)` — **stub**.
+`updateAdminReportStatus(id, status)` → `PATCH /api/v2/admin/reports/:reportId/status`
+(records who reviewed it and when).
 
-### Settings — `getAdminSettings()`
+Readers file reports with `POST /api/v2/reports` (`ReportButton.jsx`, on the
+blog page's actions and the author card). Login required, 10 an hour, one
+report per reader per target; you can't report your own blog or yourself.
+
+### Settings — `getAdminSettings()` — **wired**
+`GET /api/v2/admin/settings`, saved per section with
+`PATCH /api/v2/admin/settings/:section` (one save button per card). Stored in
+the `settings` table; `backend/services/settings.service.js` holds the
+defaults and the rules for each value.
 ```js
 {
   general: { siteName, siteDescription, maintenanceMode },
   security: { requireEmailVerification, sessionTimeoutMinutes, maxLoginAttempts },
-  moderation: { autoPublish, requireApprovalForNewAuthors, autoHideAfterReports },
-  notifications: { emailOnNewReport, emailOnNewUser, weeklyDigest },
+  moderation: { requireApprovalForNewAuthors, autoTrustAfterApproval, autoHideAfterReports },
+  seo: { shareImageUrl, googleVerification, twitterHandle },
+  contact: { contactEmail, announcement },
 }
 ```
-`updateAdminSettings(section, values)` — **stub**, called per-section (one
-save button per card).
+What each one does:
+- `siteName` / `siteDescription`: browser title and meta description
+  (`RootLayout.jsx`, via the public `GET /api/v2/settings/public`).
+- `maintenanceMode`: visitors see a maintenance page; the API refuses every
+  change except from admins (`maintenance.middleware.js`). Login stays open.
+- `requireEmailVerification`: a reader can't publish until they click the
+  link emailed at sign-up (`/verify-email`, valid 24 hours; "Resend link" on
+  the Write page). Admins are never blocked.
+- `sessionTimeoutMinutes`: lifetime of the refresh token and its cookie.
+- `maxLoginAttempts`: wrong passwords before a 15-minute lock.
+- `autoHideAfterReports`: a published blog with this many open reports is
+  archived.
+- `requireApprovalForNewAuthors`: when an author who isn't trusted publishes,
+  the post goes to `pending` ("In review") instead. Admins approve it
+  (→ published) or send it back to draft from Blog Management.
+- `autoTrustAfterApproval`: approving a pending post marks its author
+  trusted, so their later posts go live at once. Admins can also trust or
+  untrust anyone by hand (Users → Trust author).
+
+Existing users at the time of the migration were marked verified, and admins
+plus anyone with a published post were marked trusted, so turning these on
+locks nobody out.
+
+- `shareImageUrl`: picture shown when a link is shared. Uploaded with
+  `POST /api/v2/admin/settings/seo/share-image` (field `image`), removed with
+  `DELETE` on the same path; the old file is deleted from storage.
+- `googleVerification` / `twitterHandle`: the `google-site-verification`
+  meta tag and `twitter:site`.
+- `contactEmail`: email on the Contact page (empty = support@bytelog.com).
+- `announcement`: pink bar above the public site (max 160 characters).
+
+Meta tags are set by script in `RootLayout.jsx`. Google reads them;
+WhatsApp, X and LinkedIn link previews do not (they don't run scripts).
+
+Admin email alerts (new report / new user) were dropped on purpose.
 
 ### Admin profile — `getAdminProfile()` — **wired**
 `GET /api/v2/users/current-user` → `{ id, username, fullName, email, avatarImageUrl, role, status, createdAt }`.
 `AdminProfile.jsx` shows `AuthContext`'s user at once, then fills in fresh
-values (including `status`) from this call. There's no profile-edit form:
-no update endpoint exists.
+values (including `status`) from this call.
+
+Editing (admins and readers, shared components in `src/components/profile/`):
+- `PATCH /api/v2/users/me` `{ fullName?, username?, email? }`: a taken
+  username or email gets 409; a new email must be verified again.
+- `PATCH /api/v2/users/me/avatar` (field `avatar`, image, 5 MB max): the old
+  photo is deleted from storage. There's no "remove photo": every account
+  needs one.
+
+The profile opens from the name at the bottom of the admin sidebar.
 
 ## Current state
 
-**Live** (`backend/routes/admin.route.js`, every route `verifyJWT` +
-`verifyAdmin`): dashboard, blogs list + status + delete, users list + role +
-status + delete, profile. Checked against a real MySQL + Redis: dashboard
-numbers, publishedAt handling, self-action refusal, suspend/reactivate, and
-the cascade on user delete.
+Every admin page is **live** (`backend/routes/admin.route.js`, every route
+`verifyJWT` + `verifyAdmin`): dashboard, blogs, users, reports, settings,
+profile. All checked against a real MySQL + Redis with the repo's migrations.
 
-**Still `async () => null` stubs:** `getAdminReports`,
-`updateAdminReportStatus`, `getAdminSettings`, `updateAdminSettings`. Their
-pages show `AdminEmptyState`'s "not connected yet" view.
+## Not built yet
 
-## What needs a real backend endpoint
-
-- **Reports:** needs a `reports` table, a way for readers to report a blog or
-  user (nothing in the public site does this yet), then the list/status routes.
-- **Settings:** needs a settings table, and each setting has to actually
-  change behaviour somewhere (e.g. `maxLoginAttempts` is an env var today).
 - **Tags:** only `GET /api/v2/tags` exists; there is no create/delete route.
+- **Settings left out:** see the Settings section above.
 
 ## Component/design notes for future maintainers
 

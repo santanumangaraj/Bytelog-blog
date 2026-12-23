@@ -73,13 +73,11 @@ const sendViaBrevo = async (toEmail, content) => {
         const detail = await response.text().catch(() => "");
         // Log the provider's reason server-side; never return it to the client.
         console.error(`Brevo email API error ${response.status}: ${detail.slice(0, 300)}`);
-        throw new ApiError(502, "Could not send the reset email right now. Please try again later.");
+        throw new ApiError(502, "Could not send the email right now. Please try again later.");
     }
 };
 
-const sendPasswordResetEmail = async (toEmail, resetUrl) => {
-    const content = buildContent(resetUrl);
-
+const sendEmail = async (toEmail, content) => {
     if (process.env.BREVO_API_KEY) {
         await sendViaBrevo(toEmail, content);
         return;
@@ -96,4 +94,31 @@ const sendPasswordResetEmail = async (toEmail, resetUrl) => {
     });
 };
 
-export { sendPasswordResetEmail };
+const sendPasswordResetEmail = (toEmail, resetUrl) => sendEmail(toEmail, buildContent(resetUrl));
+
+const buildVerifyContent = (verifyUrl) => {
+    const safeUrl = escapeHtml(verifyUrl);
+    return {
+        subject: "Verify your ByteLog email",
+        text:
+            "Welcome to ByteLog! Confirm your email address with this link (expires in 24 hours):\n\n" +
+            `${verifyUrl}\n\nIf you didn't create an account, you can ignore this email.`,
+        html: `
+            <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
+                <h2 style="margin-bottom: 8px;">Confirm your email</h2>
+                <p>Welcome to ByteLog! Confirm your email address so you can publish. This link expires in 24 hours.</p>
+                <p>
+                    <a href="${safeUrl}"
+                       style="display:inline-block;margin:16px 0;padding:10px 24px;background:#FF2DAA;color:#fff;border-radius:999px;text-decoration:none;font-weight:600;">
+                        Verify Email
+                    </a>
+                </p>
+                <p style="color:#666;font-size:13px;">If you didn't create an account, you can ignore this email.</p>
+            </div>
+        `,
+    };
+};
+
+const sendVerificationEmail = (toEmail, verifyUrl) => sendEmail(toEmail, buildVerifyContent(verifyUrl));
+
+export { sendPasswordResetEmail, sendVerificationEmail };

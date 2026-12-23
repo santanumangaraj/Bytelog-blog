@@ -45,7 +45,7 @@ const ResetPassword = () => {
         return (
             <div className="flex flex-col justify-center items-center">
                 <div className="text-center flex flex-col gap-2 my-10">
-                    <img src="/ByteLog.svg" className="h-16 sm:h-20 md:h-24 mx-auto" alt="bytelog" />
+                    <img src="/ByteLog.webp" className="h-16 sm:h-20 md:h-24 mx-auto" alt="bytelog" />
                     <h3 className="text-2xl sm:text-3xl font-semibold">Invalid link</h3>
                 </div>
                 <div className="w-full max-w-sm sm:max-w-md px-4">
@@ -66,7 +66,7 @@ const ResetPassword = () => {
     return (
         <div className="flex flex-col justify-center items-center">
             <div className="text-center flex flex-col gap-2 my-10">
-                <img src="/ByteLog.svg" className="h-16 sm:h-20 md:h-24 mx-auto" alt="bytelog" />
+                <img src="/ByteLog.webp" className="h-16 sm:h-20 md:h-24 mx-auto" alt="bytelog" />
                 <h3 className="text-2xl sm:text-3xl font-semibold">Reset your password</h3>
             </div>
 

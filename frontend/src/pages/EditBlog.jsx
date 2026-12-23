@@ -68,7 +68,7 @@ const EditBlog = () => {
         excerpt: item.excerpt ?? "",
         content: item.content ?? item.blogContent ?? "",
       };
-      const itemStatus = isValidStatus(item.status) ? item.status : "draft";
+      const itemStatus = item.status === "pending" ? "published" : isValidStatus(item.status) ? item.status : "draft";
       const itemTags = Array.isArray(item.tags) ? item.tags.map((t) => t.slug) : [];
 
       setBlog(item);
@@ -214,21 +214,23 @@ const EditBlog = () => {
         await updateBlog(blog?.id, data);
       }
 
+      let doneMessage = "Blog updated successfully.";
       if (statusDirty) {
-        await updateBlogStatus(blog?.id, { status });
+        const res = await updateBlogStatus(blog?.id, { status });
+        if (res?.data?.data?.status === "pending") doneMessage = res.data.message;
       }
 
       setInitial({ ...form });
       setInitialStatus(status);
       setInitialTags(tags);
       setCoverFile(null);
-      setSuccess("Blog updated successfully.");
+      setSuccess(doneMessage);
       setRedirecting(true);
       /* Give the success message a moment on screen before navigating away —
          matches the same delayed-redirect pattern used on Login/Register,
          instead of instantly replacing the page before it can be seen. */
       setTimeout(() => {
-        navigate(`/blog/${slug}`, { replace: true, state: { flash: "Blog updated successfully." } });
+        navigate(`/blog/${slug}`, { replace: true, state: { flash: doneMessage } });
       }, 2000);
     } catch (err) {
       const status = err?.response?.status;

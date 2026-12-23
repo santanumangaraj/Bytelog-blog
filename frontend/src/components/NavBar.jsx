@@ -55,7 +55,7 @@ const NavBar = ()=>{
         <div className="flex sticky top-0 z-50 justify-between items-center border-b shadow-md bg-base-100 ">
             <div className="hidden lg:flex justify-around gap-x-5 lg:mx-32  xl:mx-44 w-full">
                     <picture className="flex justify-between items-center">
-                        <img src="/ByteLog.svg" className="h-12" alt="ByteLog logo" />
+                        <img src="/ByteLog.webp" className="h-12" alt="ByteLog logo" />
                     </picture>
                 <div className="flex gap-5">
                     <ul className=" flex justify-center items-center gap-x-5 text-sm xl:text-lg font-semibold">
@@ -123,8 +123,8 @@ const NavBar = ()=>{
                     {/* Navbar */}
                     <div className="navbar justify-between bg-base-100 ">
                         <picture>
-                            <source srcSet="/ByteLog.svg" media="(min-width: 640px)" />
-                            <img src="/WebLogo.png" className="h-12" alt="ByteLog logo" />
+                            <source srcSet="/ByteLog.webp" media="(min-width: 640px)" />
+                            <img src="/WebLogo.webp" className="h-12" alt="ByteLog logo" />
                         </picture>
 
                         {/* <div className="relative lg:hidden  sm:mx-10 flex-1">

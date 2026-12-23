@@ -14,6 +14,7 @@ import Login from "./pages/Login"
 import Register from "./pages/Register"
 import ForgotPassword from "./pages/ForgotPassword.jsx"
 import ResetPassword from "./pages/ResetPassword.jsx"
+import VerifyEmail from "./pages/VerifyEmail.jsx"
 import About from "./pages/About"
 import Blogs from "./pages/Blogs"
 import Contact from "./pages/Contact"
@@ -51,6 +52,7 @@ const App=()=>{
       <Route path="/register" element={<Register/>}/>
       <Route path="/forgot-password" element={<ForgotPassword/>}/>
       <Route path="/reset-password" element={<ResetPassword/>}/>
+      <Route path="/verify-email" element={<VerifyEmail/>}/>
 
       <Route path="/admin" element={<AdminRoute><AdminLayout/></AdminRoute>}>
         <Route index element={<Navigate to="dashboard" replace/>}/>
@@ -60,6 +62,7 @@ const App=()=>{
         <Route path="reports" element={<AdminReports/>}/>
         <Route path="settings" element={<AdminSettings/>}/>
         <Route path="profile" element={<AdminProfile/>}/>
+        <Route path="write" element={<AddBlog/>}/>
       </Route>
     </Route>
   ))

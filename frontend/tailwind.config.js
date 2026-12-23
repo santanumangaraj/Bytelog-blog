@@ -4,6 +4,8 @@ export default {
     "./index.html",
     "./src/**/*.{js,jsx,ts,tsx}",
   ],
+  // dark: classes follow the site's own theme switch (daisyUI "night").
+  darkMode: ["selector", '[data-theme="night"]'],
   theme: {
     extend: {
       fontFamily:{

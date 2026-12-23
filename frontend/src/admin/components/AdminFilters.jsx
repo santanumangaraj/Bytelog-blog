@@ -9,7 +9,7 @@ export const AdminSelect = ({ label, value, onChange, options, className = "" })
       value={value}
       onChange={(e) => onChange(e.target.value)}
       aria-label={label}
-      className="select select-sm select-bordered h-10 w-full rounded-xl bg-base-100 text-sm"
+      className="select select-sm select-bordered h-11 w-full rounded-full bg-base-100 px-4 text-sm"
     >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -27,7 +27,7 @@ export const AdminRefreshButton = ({ onClick, loading }) => (
     disabled={loading}
     title="Refresh"
     aria-label="Refresh"
-    className="btn btn-sm h-10 gap-2 rounded-xl border-base-300 bg-base-100 font-semibold shadow-sm"
+    className="btn btn-sm h-11 gap-2 rounded-full border-base-300 bg-base-100 px-4 font-semibold"
   >
     <FontAwesomeIcon icon={faRotateRight} className={`text-xs ${loading ? "animate-spin" : ""}`} />
     <span className="hidden sm:inline">Refresh</span>

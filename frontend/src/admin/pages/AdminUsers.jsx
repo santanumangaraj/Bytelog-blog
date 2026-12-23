@@ -2,19 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   faUsers,
-  faUserShield,
-  faUserCheck,
-  faUserSlash,
   faEye,
   faFileLines,
   faUserGear,
   faBan,
   faCircleCheck,
   faTrashCan,
+  faStar,
 } from "@fortawesome/free-solid-svg-icons";
 import { api, errorMessage, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
-import AdminStatCard from "../components/AdminStatCard.jsx";
+import AdminTabs from "../components/AdminTabs.jsx";
 import AdminTable from "../components/AdminTable.jsx";
 import AdminStatusBadge from "../components/AdminStatusBadge.jsx";
 import AdminActionMenu from "../components/AdminActionMenu.jsx";
@@ -126,6 +124,17 @@ const AdminUsers = () => {
       api.updateAdminUserStatus(statusTarget.id, statusTarget.status === "active" ? "suspended" : "active"),
     );
 
+  const [quickError, setQuickError] = useState("");
+  const toggleTrust = async (row) => {
+    setQuickError("");
+    try {
+      await api.updateAdminUserTrust(row.id, !row.trustedAuthor);
+      load(true);
+    } catch (err) {
+      setQuickError(errorMessage(err));
+    }
+  };
+
   const confirmDelete = () =>
     deleteTarget && runAction(setDeleting, () => api.deleteAdminUser(deleteTarget.id));
 
@@ -144,12 +153,24 @@ const AdminUsers = () => {
               )}
             </div>
           </div>
-          <span className="truncate font-medium text-base-content">{row.name}</span>
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-base-content">{row.name}</p>
+            <p className="truncate text-xs text-base-content/60">{row.email}</p>
+          </div>
         </div>
       ),
     },
-    { key: "email", label: "Email", className: "text-base-content/70" },
-    { key: "role", label: "Role", render: (row) => <AdminStatusBadge status={row.role} /> },
+    {
+      key: "role",
+      label: "Role",
+      render: (row) => (
+        <span className="inline-flex items-center gap-1">
+          <AdminStatusBadge status={row.role} />
+          {row.role !== "ADMIN" && row.trustedAuthor && <AdminStatusBadge status="trusted" />}
+          {row.emailVerified === false && <AdminStatusBadge status="unverified" />}
+        </span>
+      ),
+    },
     { key: "blogsCount", label: "Blogs", align: "right" },
     { key: "status", label: "Status", render: (row) => <AdminStatusBadge status={row.status} /> },
     { key: "joinedAt", label: "Joined", render: (row) => new Date(row.joinedAt).toLocaleDateString() },
@@ -164,6 +185,9 @@ const AdminUsers = () => {
             { label: "View Profile", icon: faEye, onClick: () => setViewTarget(row) },
             { label: "View Blogs", icon: faFileLines, onClick: () => navigate(`/admin/blogs?author=${encodeURIComponent(row.name)}`) },
             { label: "Change Role", icon: faUserGear, onClick: () => openRoleModal(row) },
+            ...(row.role !== "ADMIN"
+              ? [{ label: row.trustedAuthor ? "Remove trust" : "Trust author", icon: faStar, onClick: () => toggleTrust(row) }]
+              : []),
             {
               label: row.status === "active" ? "Suspend" : "Reactivate",
               icon: row.status === "active" ? faBan : faCircleCheck,
@@ -192,18 +216,29 @@ const AdminUsers = () => {
     );
   }
 
+  // One row of tabs instead of two dropdowns.
+  const st = result.stats;
+  const userTabs = [
+    { value: "all", label: "All", count: st.total, filter: { role: "all", status: "all" } },
+    { value: "admins", label: "Admins", count: st.admins, filter: { role: "ADMIN", status: "all" } },
+    { value: "active", label: "Active", count: st.active, filter: { role: "all", status: "active" } },
+    { value: "suspended", label: "Suspended", count: st.suspended, filter: { role: "all", status: "suspended" } },
+  ];
+  const activeTab =
+    filters.role === "ADMIN" ? "admins" : filters.status !== "all" ? filters.status : "all";
+
   return (
-    <div>
-      <AdminPageHeader title="User Management" subtitle="Manage ByteLog users and administrators" />
+    <div className="flex flex-col gap-6">
+      <AdminPageHeader label="Community" title="Users" subtitle="Readers, authors and admins." />
 
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <AdminStatCard icon={faUsers} label="Total" value={result.stats.total ?? 0} accent="#55DDE0" loading={loading} />
-        <AdminStatCard icon={faUserShield} label="Admins" value={result.stats.admins ?? 0} accent="#FF2DAA" loading={loading} />
-        <AdminStatCard icon={faUserCheck} label="Active" value={result.stats.active ?? 0} accent="#4ADE80" loading={loading} />
-        <AdminStatCard icon={faUserSlash} label="Suspended" value={result.stats.suspended ?? 0} accent="#F87171" loading={loading} />
-      </div>
+      <AdminTabs
+        label="Users"
+        tabs={userTabs}
+        value={activeTab}
+        onChange={(v) => setFilter(userTabs.find((t) => t.value === v).filter)}
+      />
 
-      <div className="mt-6">
+      <div>
         <AdminFilters>
           <AdminSearch
             value={filters.query}
@@ -211,10 +246,10 @@ const AdminUsers = () => {
             placeholder="Search by name or email..."
             className="sm:w-72"
           />
-          <AdminSelect label="Role" value={filters.role} onChange={(role) => setFilter({ role })} options={ROLE_OPTIONS} className="sm:w-40" />
-          <AdminSelect label="Status" value={filters.status} onChange={(status) => setFilter({ status })} options={STATUS_OPTIONS} className="sm:w-40" />
           <AdminRefreshButton onClick={() => load(true)} loading={refreshing} />
         </AdminFilters>
+
+        {quickError && <p className="mt-3 text-sm text-error">{quickError}</p>}
 
         <AdminTable columns={columns} data={result.rows} loading={loading} rowKey="id" emptyMessage="No users match these filters." />
 

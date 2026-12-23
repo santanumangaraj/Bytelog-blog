@@ -4,6 +4,8 @@ import { findByPkWithAllFields, updateUser } from "../repository/auth.repository
 import { delBlogImgQueue } from "../queues/blog.queue.js"
 import { deleteCache } from "./redisCache.js"
 import { ApiError } from "../utils/ApiError.js"
+import { getSettings, saveSection } from "./settings.service.js"
+import { deleteFromStorage, uploadToStorage } from "../utils/storage.utils.js"
 import {
     countUsersBefore,
     countBlogsBefore,
@@ -121,6 +123,8 @@ const getAdminUsersList = async ({ page = 1, limit = 8, query, role = "all", sta
         avatarUrl: u.avatarImageUrl,
         role: u.role,
         status: u.status,
+        emailVerified: u.emailVerified,
+        trustedAuthor: u.trustedAuthor,
         blogsCount: blogCounts.get(u.id) ?? 0,
         joinedAt: u.createdAt,
     }))
@@ -205,11 +209,13 @@ const getAdminDashboardData = async ({ growthRange = "7d" }) => {
             blogsChange: growthPct(blogStats.total, blogsBefore),
             publishedBlogs: blogStats.published,
             draftBlogs: blogStats.draft,
+            pendingBlogs: blogStats.pending,
         },
         userGrowth,
         publishingActivity,
         statusDistribution: [
             { status: "Published", count: blogStats.published },
+            { status: "Pending", count: blogStats.pending },
             { status: "Draft", count: blogStats.draft },
             { status: "Archived", count: blogStats.archived },
         ].filter((s) => s.count > 0),
@@ -224,9 +230,17 @@ const setBlogStatusAsAdmin = async ({ blogId }, { status }) => {
     const blog = await findBlogByPk(blogId)
     if (!blog) throw new ApiError(404, "Blog not found")
 
+    const approving = blog.status === "pending" && status === "published"
+
     if (blog.status !== status) {
         await updateBlog(blog, { status, publishedAt: status === "published" ? new Date() : null })
         await deleteCache("cache:blogs:*")
+    }
+
+    // Moderation setting: an approved post makes its author trusted, so their
+    // next posts go live without review.
+    if (approving && (await getSettings()).moderation.autoTrustAfterApproval) {
+        await updateUser(await findByPkWithAllFields(blog.author), { trustedAuthor: true })
     }
     return { id: blog.id, status }
 }
@@ -240,6 +254,13 @@ const findOtherUser = async (adminId, userId) => {
     const target = await findByPkWithAllFields(userId)
     if (!target) throw new ApiError(404, "User not found")
     return target
+}
+
+// Trusted authors publish without review (when approval is required).
+const setUserTrust = async (adminId, { userId }, { trusted }) => {
+    const target = await findOtherUser(adminId, userId)
+    await updateUser(target, { trustedAuthor: trusted })
+    return { id: target.id, trusted }
 }
 
 const setUserRole = async (adminId, { userId }, { role }) => {
@@ -278,12 +299,32 @@ const removeUser = async (adminId, { userId }) => {
     return { id: target.id }
 }
 
+// Default link-preview picture. Replaces (and deletes) the previous one.
+const setShareImage = async (file) => {
+    if (!file?.buffer) throw new ApiError(400, "Choose an image to upload")
+    const oldKey = (await getSettings()).seo.shareImageKey
+    const { key, url } = await uploadToStorage(file, "uploads/site")
+    const seo = await saveSection("seo", { shareImageUrl: url, shareImageKey: key })
+    deleteFromStorage(oldKey)
+    return seo
+}
+
+const removeShareImage = async () => {
+    const oldKey = (await getSettings()).seo.shareImageKey
+    const seo = await saveSection("seo", { shareImageUrl: "", shareImageKey: "" })
+    deleteFromStorage(oldKey)
+    return seo
+}
+
 export {
+    setShareImage,
+    removeShareImage,
     getAdminBlogsList,
     getAdminUsersList,
     getAdminDashboardData,
     setBlogStatusAsAdmin,
     setUserRole,
     setUserStatus,
+    setUserTrust,
     removeUser,
 }

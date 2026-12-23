@@ -9,9 +9,8 @@
    documented right where it'll be implemented, instead of only in
    MISSING.md.
 
-   Dashboard, blogs, users and profile are wired to real routes (see the
-   comment on each). Reports and settings are still null stubs: they have
-   no backend yet, and their pages show the empty/error state for null.
+   Every function here calls a real backend route (see the comment on
+   each).
 --------------------------------------------------------------------------- */
 import API from "../../routes/api.js";
 
@@ -91,23 +90,42 @@ export const updateAdminUserRole = async (id, role) =>
 export const updateAdminUserStatus = async (id, status) =>
   (await API.patch(`/admin/users/${id}/status`, { status })).data.data;
 
+// Trusted authors skip review when approval for new authors is on.
+export const updateAdminUserTrust = async (id, trusted) =>
+  (await API.patch(`/admin/users/${id}/trust`, { trusted })).data.data;
+
 // Also deletes their blogs, likes and stored images.
 export const deleteAdminUser = async (id) =>
   (await API.delete(`/admin/users/${id}`)).data.data;
 
 /* ---------------- reports ---------------- */
 
-// -> { rows, pagination, counts }
-export const getAdminReports = async (/* { page, limit, status } */) => null;
+// GET /api/v2/admin/reports?page&limit&status -> { rows, pagination, counts }
+export const getAdminReports = async (params = {}) =>
+  (await API.get("/admin/reports", { params: stripUnfiltered(params) })).data.data;
 
-export const updateAdminReportStatus = async (/* id, status */) => null;
+// status: "pending" | "resolved" | "dismissed"
+export const updateAdminReportStatus = async (id, status) =>
+  (await API.patch(`/admin/reports/${id}/status`, { status })).data.data;
 
 /* ---------------- settings / profile ---------------- */
 
-// -> { general, security, moderation, notifications }
-export const getAdminSettings = async () => null;
+// GET /api/v2/admin/settings -> { general, security, moderation, notifications }
+// Default link-preview picture (SEO & sharing card).
+export const uploadShareImage = async (file) => {
+  const data = new FormData();
+  data.append("image", file);
+  return (await API.post("/admin/settings/seo/share-image", data)).data.data;
+};
 
-export const updateAdminSettings = async (/* section, values */) => null;
+export const deleteShareImage = async () =>
+  (await API.delete("/admin/settings/seo/share-image")).data.data;
+
+export const getAdminSettings = async () => (await API.get("/admin/settings")).data.data;
+
+// PATCH /api/v2/admin/settings/:section, one section per save button.
+export const updateAdminSettings = async (section, values) =>
+  (await API.patch(`/admin/settings/${section}`, values)).data.data;
 
 // The logged-in admin, from the normal current-user route.
 // -> { id, fullName, username, email, role, status, avatarImageUrl, createdAt }

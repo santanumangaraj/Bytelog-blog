@@ -113,8 +113,8 @@ REDIS_URL=<the rediss://... URL from Upstash>
 JWT_ACCESS_SECRET=<generate — see below>
 JWT_ACCESS_EXPIRY=15m
 JWT_REFRESH_SECRET=<generate a DIFFERENT one — see below>
-JWT_REFRESH_EXPIRY=7d
 
+# Starting value only; admins change it in Settings > Security.
 LOGIN_MAX_FAILED_ATTEMPTS=5
 LOGIN_LOCK_DURATION_MS=900000
 ```

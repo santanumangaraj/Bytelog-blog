@@ -5,8 +5,9 @@ import { faHeart as faHeartRegular } from "@fortawesome/free-regular-svg-icons";
 import { faLinkedinIn, faXTwitter } from "@fortawesome/free-brands-svg-icons";
 import { faLink, faCheck } from "@fortawesome/free-solid-svg-icons";
 import { PINK } from "../blog/blogUi.jsx";
+import ReportButton from "../common/ReportButton.jsx";
 
-const ArticleActions = ({ liked, likeCount, likeBusy, onToggleLike, title, viewCount }) => {
+const ArticleActions = ({ liked, likeCount, likeBusy, onToggleLike, title, viewCount, blogId, authorId }) => {
   const [copied, setCopied] = useState(false);
   const url = typeof window !== "undefined" ? window.location.href : "";
 
@@ -85,6 +86,7 @@ const ArticleActions = ({ liked, likeCount, likeBusy, onToggleLike, title, viewC
           <FontAwesomeIcon icon={copied ? faCheck : faLink} />
           {copied ? "Copied" : "Copy Link"}
         </button>
+        <ReportButton targetType="blog" targetId={blogId} ownerId={authorId} />
       </div>
     </div>
   );

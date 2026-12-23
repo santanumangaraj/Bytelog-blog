@@ -12,18 +12,20 @@ const InfoRow = ({ label, value }) => (
 );
 
 /**
- * Real name/email/role/join-date already come from AuthContext (via
- * useAdminAuth) — no need to wait on the getAdminProfile() stub for those.
- * Only `status` has no real equivalent yet (getAdminProfile isn't wired to
- * a backend endpoint — see MISSING.md), so it's shown only when that stub
- * eventually returns something instead of blocking the whole page.
+ * Shows AuthContext's user straight away, then fills in fresh values
+ * (including `status`) from getAdminProfile() (GET /users/current-user).
  */
 const AdminProfile = () => {
   const { user: authUser, loading: authLoading } = useAdminAuth();
   const [extra, setExtra] = useState(null);
 
   useEffect(() => {
-    api.getAdminProfile().then((res) => setExtra(unwrap(res)));
+    api
+      .getAdminProfile()
+      .then((res) => setExtra(unwrap(res)))
+      .catch(() => {
+        /* the AuthContext values are already on screen */
+      });
   }, []);
 
   if (authLoading) {

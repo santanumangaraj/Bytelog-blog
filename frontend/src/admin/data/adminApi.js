@@ -9,11 +9,9 @@
    documented right where it'll be implemented, instead of only in
    MISSING.md.
 
-   getAdminBlogs / getAdminUsers are wired below — see the comment on each
-   for the exact backend route/contract they expect. Every other function
-   still returns null until its backend route exists; every admin page
-   already handles that by showing its empty/error state rather than
-   fabricated data.
+   Dashboard, blogs, users and profile are wired to real routes (see the
+   comment on each). Reports and settings are still null stubs: they have
+   no backend yet, and their pages show the empty/error state for null.
 --------------------------------------------------------------------------- */
 import API from "../../routes/api.js";
 
@@ -31,11 +29,10 @@ const stripUnfiltered = (params = {}) => {
 
 /* ---------------- dashboard ---------------- */
 
+// GET /api/v2/admin/dashboard?growthRange=7d|30d|90d
 // -> { stats, userGrowth, publishingActivity, statusDistribution, recentBlogs, recentUsers }
-export const getAdminDashboard = async (/* { growthRange } */) => null;
-
-// -> [{ label, date, users }]
-export const getAdminUserGrowth = async (/* range */) => null;
+export const getAdminDashboard = async ({ growthRange } = {}) =>
+  (await API.get("/admin/dashboard", { params: { growthRange } })).data.data;
 
 /* ---------------- blogs ---------------- */
 
@@ -57,8 +54,13 @@ export const getAdminUserGrowth = async (/* range */) => null;
 export const getAdminBlogs = async (params = {}) =>
   (await API.get("/admin/blogs", { params: stripUnfiltered(params) })).data.data;
 
-export const updateAdminBlogStatus = async (/* id, status */) => null;
-export const deleteAdminBlog = async (/* id */) => null;
+// Admin can change any blog's status (the public route is author-only).
+export const updateAdminBlogStatus = async (id, status) =>
+  (await API.patch(`/admin/blogs/${id}/status`, { status })).data.data;
+
+// The public delete route already lets an admin delete any blog.
+export const deleteAdminBlog = async (id) =>
+  (await API.delete(`/blogs/delete-blog/${id}`)).data.data;
 
 /* ---------------- users ---------------- */
 
@@ -81,9 +83,17 @@ export const deleteAdminBlog = async (/* id */) => null;
 export const getAdminUsers = async (params = {}) =>
   (await API.get("/admin/users", { params: stripUnfiltered(params) })).data.data;
 
-export const updateAdminUserRole = async (/* id, role */) => null;
-export const updateAdminUserStatus = async (/* id, status */) => null;
-export const deleteAdminUser = async (/* id */) => null;
+// Role/status/delete refuse the admin's own account (400), so the last
+// admin can't lock everyone out.
+export const updateAdminUserRole = async (id, role) =>
+  (await API.patch(`/admin/users/${id}/role`, { role })).data.data;
+
+export const updateAdminUserStatus = async (id, status) =>
+  (await API.patch(`/admin/users/${id}/status`, { status })).data.data;
+
+// Also deletes their blogs, likes and stored images.
+export const deleteAdminUser = async (id) =>
+  (await API.delete(`/admin/users/${id}`)).data.data;
 
 /* ---------------- reports ---------------- */
 
@@ -99,5 +109,7 @@ export const getAdminSettings = async () => null;
 
 export const updateAdminSettings = async (/* section, values */) => null;
 
-// -> { id, fullName, username, email, role, status, avatarUrl, joinedAt }
-export const getAdminProfile = async () => null;
+// The logged-in admin, from the normal current-user route.
+// -> { id, fullName, username, email, role, status, avatarImageUrl, createdAt }
+export const getAdminProfile = async () =>
+  (await API.get("/users/current-user")).data.data;

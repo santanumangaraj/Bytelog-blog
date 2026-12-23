@@ -33,6 +33,11 @@ export function hasApi(name) {
   return typeof resolved[name] === "function";
 }
 
+/** The server's error message for a failed admin action, for showing in its modal. */
+export function errorMessage(err) {
+  return err?.response?.data?.message || "Something went wrong. Please try again.";
+}
+
 /** Unwrap `{ data: {...} }` style envelopes. */
 export function unwrap(res) {
   if (!res) return null;

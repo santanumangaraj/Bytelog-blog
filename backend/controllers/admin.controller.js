@@ -1,4 +1,6 @@
 import { getAdminBlogsList, getAdminDashboardData, getAdminUsersList, removeUser, setBlogStatusAsAdmin, setUserRole, setUserStatus } from "../services/admin.service.js"
+import { getAdminReportsList, setReportStatus } from "../services/report.service.js"
+import { getSettings, updateSettingsSection } from "../services/settings.service.js"
 import { ApiResponse } from "../utils/ApiResponse.js"
 import { asyncHandler } from "../utils/asyncHandler.js"
 
@@ -53,7 +55,31 @@ const deleteUser = asyncHandler(async(req,res)=>{
     return res.status(200).json(new ApiResponse(200,data,"User deleted"))
 })
 
+const fetchedAdminReports = asyncHandler(async(req,res)=>{
+    const data = await getAdminReportsList(req.query)
+    return res.status(200).json(new ApiResponse(200,data,"Reports loaded successfully"))
+})
+
+const changeReportStatus = asyncHandler(async(req,res)=>{
+    const data = await setReportStatus(req.user.id, req.params, req.body)
+    return res.status(200).json(new ApiResponse(200,data,"Report updated"))
+})
+
+const fetchedAdminSettings = asyncHandler(async(req,res)=>{
+    const data = await getSettings()
+    return res.status(200).json(new ApiResponse(200,data,"Settings loaded"))
+})
+
+const saveSettingsSection = asyncHandler(async(req,res)=>{
+    const data = await updateSettingsSection(req.params.section, req.body)
+    return res.status(200).json(new ApiResponse(200,data,"Settings saved"))
+})
+
 export {
+    fetchedAdminReports,
+    changeReportStatus,
+    fetchedAdminSettings,
+    saveSettingsSection,
     fetchedAdminBlogs,
     fetchedAdminUsers,
     fetchedAdminDashboard,

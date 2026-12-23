@@ -9,7 +9,7 @@ import {
   faCircleXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { PINK } from "../../components/blog/blogUi.jsx";
-import { api, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
+import { api, errorMessage, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
 import AdminTable from "../components/AdminTable.jsx";
 import AdminStatusBadge from "../components/AdminStatusBadge.jsx";
@@ -63,13 +63,23 @@ const AdminReports = () => {
     setPage(1);
   };
 
+  const [actionError, setActionError] = useState("");
+
+  const closeAction = () => {
+    setActionTarget(null);
+    setActionError("");
+  };
+
   const confirmAction = async () => {
     if (!actionTarget) return;
     setActionSaving(true);
+    setActionError("");
     try {
       await api.updateAdminReportStatus(actionTarget.row.id, actionTarget.status);
-      setActionTarget(null);
+      closeAction();
       load();
+    } catch (err) {
+      setActionError(errorMessage(err));
     } finally {
       setActionSaving(false);
     }
@@ -198,9 +208,25 @@ const AdminReports = () => {
               </div>
               <div className="col-span-2">
                 <dt className="text-xs text-base-content/50">Details</dt>
-                <dd className="text-base-content/80">{reviewTarget.details}</dd>
+                <dd className="text-base-content/80">{reviewTarget.details || "None given."}</dd>
               </div>
+              {reviewTarget.targetStatus === "archived" && (
+                <div className="col-span-2 text-xs text-warning">
+                  This blog is archived (hidden from readers). Publish it again from Blogs if the report is dismissed.
+                </div>
+              )}
             </dl>
+
+            {reviewTarget.targetSlug && (
+              <a
+                href={`/blog/${reviewTarget.targetSlug}`}
+                target="_blank"
+                rel="noreferrer"
+                className="link link-primary mt-4 inline-block text-sm"
+              >
+                Open the reported blog
+              </a>
+            )}
 
             <div className="modal-action mt-6">
               <button type="button" className="btn btn-sm rounded-full" onClick={() => setReviewTarget(null)}>
@@ -244,9 +270,11 @@ const AdminReports = () => {
         confirmLabel={actionTarget?.status === "resolved" ? "Resolve" : "Dismiss"}
         variant={actionTarget?.status === "resolved" ? "default" : "warning"}
         loading={actionSaving}
-        onCancel={() => setActionTarget(null)}
+        onCancel={closeAction}
         onConfirm={confirmAction}
-      />
+      >
+        {actionError && <p className="text-sm text-error">{actionError}</p>}
+      </AdminConfirmModal>
     </div>
   );
 };

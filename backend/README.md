@@ -49,8 +49,9 @@ your own MySQL instance).
 - **Required env vars**: everything listed in `.env.example` - `NODE_ENV`,
   `DB_*`, `CORS_ORIGIN` (set to your real frontend domain, not `*`),
   `JWT_ACCESS_SECRET`/`JWT_REFRESH_SECRET` (two different long random
-  strings), AWS S3 credentials, `REDIS_URL`, `LOGIN_MAX_FAILED_ATTEMPTS`/
-  `LOGIN_LOCK_DURATION_MS`. The app fails fast at boot with a clear error if
+  strings), AWS S3 credentials, `REDIS_URL`, `LOGIN_LOCK_DURATION_MS`.
+  Session length and max login attempts are admin settings (Settings >
+  Security); `LOGIN_MAX_FAILED_ATTEMPTS` only sets the starting value. The app fails fast at boot with a clear error if
   a required var is missing (`config/validateEnv.js`).
 - **Run migrations before first boot**, and again after pulling any new
   migration: `npx sequelize-cli db:migrate`. The production Docker image

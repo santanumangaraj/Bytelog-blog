@@ -4,14 +4,29 @@ import crypto from "crypto"
 import jwt from "jsonwebtoken"
 import { createUser, findByEmailOrUsername, findByIdentifier, findByPkWithAllFields, findByResetToken, findUserByPk, updateUser } from "../repository/auth.repository.js";
 import generateAccessAndRefreshTokens from "../utils/generateAccessAndRefreshTokens.js"
-import { sendPasswordResetEmail } from "../utils/mailer.utils.js"
+import { sendAdminNotice, sendPasswordResetEmail } from "../utils/mailer.utils.js"
+import { getSettings } from "./settings.service.js"
+import { findActiveAdminEmails } from "../repository/report.repository.js"
 import path from "path"
 import { PutObjectCommand } from "@aws-sdk/client-s3"
 import s3, { bucketName, buildPublicUrl } from "../config/s3.js"
 
-const MAX_FAILED_ATTEMPTS = Number(process.env.LOGIN_MAX_FAILED_ATTEMPTS) || 5;
 const LOCK_DURATION_MS = Number(process.env.LOGIN_LOCK_DURATION_MS) || 15 * 60 * 1000;
 const PASSWORD_RESET_EXPIRY_MS = Number(process.env.PASSWORD_RESET_EXPIRY_MS) || 30 * 60 * 1000;
+
+// Admin "email on new user" setting. Never throws.
+const notifyAdminsOfNewUser = async (newUser) => {
+    try {
+        if (!(await getSettings()).notifications.emailOnNewUser) return
+        const admins = await findActiveAdminEmails()
+        await sendAdminNotice(admins, `New ByteLog user: ${newUser.username}`, [
+            `${newUser.fullName} (@${newUser.username}, ${newUser.email}) just signed up.`,
+            "You can manage users in the admin panel under Users.",
+        ])
+    } catch (error) {
+        console.error("New-user notice failed:", error.message)
+    }
+}
 
 const registerUser = async (data) => {
 
@@ -57,6 +72,9 @@ const registerUser = async (data) => {
 
     const createdUser = await findUserByPk(newUser.id)
 
+    // Not awaited: the sign-up shouldn't wait on (or fail because of) email.
+    notifyAdminsOfNewUser(createdUser)
+
     return createdUser;
 }
 
@@ -89,7 +107,8 @@ const loginUser = async({identifier,password})=>{
         const attempts = user.failedLoginAttempts + 1
         const updateData = { failedLoginAttempts: attempts }
 
-        if (attempts >= MAX_FAILED_ATTEMPTS) {
+        const { maxLoginAttempts } = (await getSettings()).security
+        if (attempts >= maxLoginAttempts) {
             updateData.lockUntil = new Date(Date.now() + LOCK_DURATION_MS)
             updateData.failedLoginAttempts = 0
         }
@@ -102,14 +121,14 @@ const loginUser = async({identifier,password})=>{
         await updateUser(user, { failedLoginAttempts: 0, lockUntil: null })
     }
 
-    const {accessToken, refreshToken} = await generateAccessAndRefreshTokens(user)
+    const {accessToken, refreshToken, refreshMaxAgeMs} = await generateAccessAndRefreshTokens(user)
 
     await updateUser(user,{refreshToken:refreshToken})
 
     const loggedInUser = await findUserByPk(user.id)
 
 
-    return {loggedInUser,accessToken,refreshToken};
+    return {loggedInUser,accessToken,refreshToken,refreshMaxAgeMs};
 }
 
 const refreshAccessToken = async (incomingRefreshToken) => {
@@ -136,11 +155,11 @@ const refreshAccessToken = async (incomingRefreshToken) => {
         throw new ApiError(401, "Refresh token is expired or has already been used")
     }
 
-    const { accessToken, refreshToken: newRefreshToken } = await generateAccessAndRefreshTokens(user)
+    const { accessToken, refreshToken: newRefreshToken, refreshMaxAgeMs } = await generateAccessAndRefreshTokens(user)
 
     await updateUser(user, { refreshToken: newRefreshToken })
 
-    return { accessToken, refreshToken: newRefreshToken }
+    return { accessToken, refreshToken: newRefreshToken, refreshMaxAgeMs }
 }
 
 const logoutUser = async (userId) => {
@@ -166,11 +185,11 @@ const changeUserPassword = async({currentPassword, newPassword},userId)=>{
 
     // A new refresh token replaces the stored one: every other session's
     // token stops working, and this session keeps going on the new one.
-    const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(user)
+    const { accessToken, refreshToken, refreshMaxAgeMs } = await generateAccessAndRefreshTokens(user)
 
     await updateUser(user,{password:hashedNewPassword, refreshToken})
 
-    return { accessToken, refreshToken };
+    return { accessToken, refreshToken, refreshMaxAgeMs };
 }
 
 const requestPasswordReset = async({email})=>{

@@ -57,6 +57,10 @@ export const changePassword = (data)=> API.post("/users/change-password",data);
 export const getCurrentUser = ()=> API.get("/users/current-user");
 export const forgotPassword = (data)=> API.post("/users/forgot-password",data);
 export const resetPassword = (data)=> API.post("/users/reset-password",data);
+export const verifyEmail = (data)=> API.post("/users/verify-email",data);
+export const resendVerification = ()=> API.post("/users/resend-verification");
+export const updateMe = (data)=> API.patch("/users/me",data);
+export const updateMyAvatar = (formData)=> API.patch("/users/me/avatar",formData);
 
 //blog route
 export const createBlog = (formData)=> API.post("/blogs/upload-blog", formData);
@@ -80,4 +84,8 @@ export const getBlogLikeCount = (blogId) => API.get(`/likes/${blogId}/count`);
 export const getBlogLikeStatus = (blogId) => API.get(`/likes/${blogId}/status`);
 export const toggleBlogLike = (blogId) => API.post(`/likes/toggle/${blogId}/like`);
 export const toggleBlogUnlike = (blogId) => API.delete(`/likes/toggle/${blogId}/unlike`);
+
+//reports + public settings
+export const createReport = (data) => API.post("/reports", data);
+export const getPublicSettings = () => API.get("/settings/public");
 export default API

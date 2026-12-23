@@ -11,6 +11,7 @@ import { createCacheData, deleteCache, getCacheData } from "./redisCache.js"
 import { acquireLock } from "../cache/redisLock.js"
 import { cacheAside } from "../cache/cacheAside.js"
 import {  cacheKey } from "../cache/cacheKey.js"
+import { getSettings } from "./settings.service.js"
 
 const TAG_ATTRIBUTES = ["id", "name", "slug"]
 const tagsInclude = () => ({
@@ -31,7 +32,25 @@ const applyTagFilter = async (where, tag) => {
 
 
 
-const publishBlog = async(userId,{title,content,status,tags},{coverImage})=>{
+// What "publish" really means for this author, from the admin settings:
+// - email verification required and not verified -> refused
+// - approval required and author not trusted -> "pending" (admin reviews it)
+// Admins always publish directly. Any other status passes through.
+const resolvePublishStatus = async (user, requested) => {
+    if (requested !== "published" || user.role === "ADMIN") return requested
+
+    const { security, moderation } = await getSettings()
+
+    if (security.requireEmailVerification && !user.emailVerified) {
+        throw new ApiError(403, "Please verify your email address before publishing")
+    }
+    if (moderation.requireApprovalForNewAuthors && !user.trustedAuthor) {
+        return "pending"
+    }
+    return "published"
+}
+
+const publishBlog = async(user,{title,content,status,tags},{coverImage})=>{
 
         if(!title || !content){
             throw new ApiError(400,"All fields are required")
@@ -40,6 +59,10 @@ const publishBlog = async(userId,{title,content,status,tags},{coverImage})=>{
         if (!coverImage || !Array.isArray(coverImage) || coverImage.length === 0 || !coverImage[0].path) {
             throw new ApiError(400, "Cover image is required");
         }
+
+        // Checked before anything is saved, so a refused publish leaves no blog behind.
+        const finalStatus = await resolvePublishStatus(user, status ?? "draft")
+        const userId = user.id
 
         const slug = await createUniqueSlug(title);
         const excerpt =await  generateExcerpt(content);
@@ -60,7 +83,7 @@ const publishBlog = async(userId,{title,content,status,tags},{coverImage})=>{
         
         await blogImageUploadQueue.add("blog-image-process",{
             blogId: blog.id,
-            status: status ?? "draft",
+            status: finalStatus,
             tempFilePath: coverImage[0].path,
             originalFileName: coverImage[0].originalname,
         },
@@ -75,7 +98,8 @@ const publishBlog = async(userId,{title,content,status,tags},{coverImage})=>{
             removeOnFail: false
         })
 
-        return blog
+        // The blog row is still "draft" until the image worker sets finalStatus.
+        return { blog, status: finalStatus }
 }
 
 // Only the author or an admin may see a blog that isn't published.
@@ -234,7 +258,10 @@ const getBlogBySlug = async({slug}, viewer)=>{
         loader:async()=>{
 
             // const getBlog = await findOneBlog({slug,status:"published"})
-            const getBlog = await findOneBlog({slug}, [tagsInclude()])
+            const getBlog = await findOneBlog({slug}, [tagsInclude(), {
+                association:"authorDetails",
+                attributes: ["id","username","fullName","avatarImageUrl"]
+            }])
 
             if(!getBlog){
                 throw new ApiError(404,"Blog not found!!")
@@ -412,27 +439,31 @@ const updateABlog = async({blogId},{title,content,excerpt,tags},userId,files)=>{
     return targetBlog
 }
 
-const toggleBlogStatus =async ({blogId},{status},userId)=>{
+const toggleBlogStatus =async ({blogId},{status: requested},user)=>{
 
     if(!blogId){
         throw new ApiError(400,"Blog id is required")
     }
-    
+
     const blog = await findBlogByPk(blogId)
 
     if(!blog){
         throw new ApiError(404,"Blog not found")
     }
 
-    if(blog.author !== userId){
+    if(blog.author !== user.id){
         throw new ApiError(403,"Unauthorized access!! Blog status can be update by author only")
     }
 
+    // Asking to publish may become "pending" (see resolvePublishStatus).
+    const status = await resolvePublishStatus(user, requested)
+
     if(blog.status === status){
-        return {blog:null,msg:`Blog was already in ${status} mode`}
+        const msg = status === "pending" ? "This blog is already waiting for review" : `Blog was already in ${status} mode`
+        return {blog:null,msg}
     }
 
-    // Only a move INTO "published" stamps the date; draft <-> archived clears it.
+    // Only a move INTO "published" stamps the date; anything else clears it.
     const publishedAt = status === "published" ? new Date() : null;
 
     await updateBlog(blog,{status:status,publishedAt})
@@ -441,7 +472,10 @@ const toggleBlogStatus =async ({blogId},{status},userId)=>{
     // just unpublished stops showing up straight away.
     await deleteCache("cache:blogs:*")
 
-    return {blog,msg:"Blog Published status update successfully"}
+    const msg = status === "pending"
+        ? "Submitted for review. It goes live once an admin approves it."
+        : "Blog Published status update successfully"
+    return {blog,msg}
 
 }
 

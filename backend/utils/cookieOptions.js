@@ -19,7 +19,9 @@ const accessTokenCookieOptions = () => ({
 
 // refreshToken is only ever read by /users/refresh-token and cleared by
 // /users/logout — scope it there to reduce exposure on every other request.
-const refreshTokenCookieOptions = () => ({
+// maxAgeMs comes from generateAccessAndRefreshTokens (the admin "session
+// timeout" setting), so the cookie and the token expire together.
+const refreshTokenCookieOptions = (maxAgeMs = 7 * 24 * 60 * 60 * 1000) => ({
     httpOnly: true,
     secure: isProd,
     // "none" is required in production because the frontend (Vercel) and
@@ -30,7 +32,7 @@ const refreshTokenCookieOptions = () => ({
     // actually sent back). "none" requires secure:true, which is already
     // set above — both sides being HTTPS (Vercel + Render) makes this safe.
     sameSite: isProd ? "none" : "lax",
-    maxAge: 7 * 24 * 60 * 60 * 1000, // keep numerically in sync with JWT_REFRESH_EXPIRY
+    maxAge: maxAgeMs,
     path: "/api/v2/users",
 });
 

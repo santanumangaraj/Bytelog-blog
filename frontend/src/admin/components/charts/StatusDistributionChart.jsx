@@ -69,9 +69,9 @@ const StatusDistributionChart = ({ data = [] }) => {
   }
 
   return (
-    <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center sm:justify-center">
-      <div className="relative shrink-0" style={{ width: SIZE, height: SIZE }}>
-        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="text-base-content" role="img" aria-label="Blog status distribution">
+    <div className="flex flex-col items-center gap-6 sm:flex-row sm:justify-center xl:flex-col">
+      <div className="relative aspect-square w-full max-w-[220px] shrink-0">
+        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-full w-full text-base-content" role="img" aria-label="Blog status distribution">
           {slices.map((s, i) => (
             <path
               key={s.status}
@@ -98,7 +98,7 @@ const StatusDistributionChart = ({ data = [] }) => {
         </div>
       </div>
 
-      <ul className="flex flex-col gap-2.5">
+      <ul className="grid w-full max-w-[260px] gap-1.5">
         {slices.map((s, i) => (
           <li
             key={s.status}
@@ -109,7 +109,7 @@ const StatusDistributionChart = ({ data = [] }) => {
             }`}
           >
             <span className="inline-block size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: s.color }} />
-            <span className="min-w-[70px] text-base-content/80">{s.status}</span>
+            <span className="flex-1 text-base-content/80">{s.status}</span>
             <span className="font-semibold text-base-content">{s.count}</span>
             <span className="text-xs text-base-content/50">({s.pct}%)</span>
           </li>

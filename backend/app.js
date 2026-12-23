@@ -64,6 +64,21 @@ app.use(express.urlencoded({extended: true,limit: "16kb"}))//for parsing applica
 app.use(express.static("public"))
 app.use(cookieParser())
 
+// One line per request for the Render log, e.g.
+//   POST /api/v2/blogs/upload-blog 403 42ms user=17
+// Path only: query strings can carry tokens (reset-password links).
+// Never log bodies, cookies or headers. /health is skipped (polled constantly).
+app.use((req, res, next) => {
+    if (req.path === "/health") return next()
+    const start = process.hrtime.bigint()
+    res.on("finish", () => {
+        const ms = Number(process.hrtime.bigint() - start) / 1e6
+        const urlPath = req.originalUrl.split("?")[0]
+        console.log(`${req.method} ${urlPath} ${res.statusCode} ${ms.toFixed(0)}ms user=${req.user?.id ?? "-"}`)
+    })
+    next()
+})
+
 //routes import 
 
 import userRouter from "./routes/auth.route.js"
@@ -73,10 +88,6 @@ import tagRouter from "./routes/tags.route.js"
 import adminRouter from "./routes/admin.route.js"
 import mediaRouter from "./routes/media.route.js"
 import { errorHandler } from "./middlewares/error.middleware.js";
-
-app.use("/home",(req,res)=>{
-    res.send("Welcome")
-})
 
 app.get("/health", async (req, res) => {
     try {

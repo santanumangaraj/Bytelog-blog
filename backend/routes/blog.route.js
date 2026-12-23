@@ -10,12 +10,12 @@ import { parseJsonField } from "../middlewares/parseJsonField.middleware.js";
 
 const router = Router()
 
-router.post("/upload-blog", uploadRateLimiter, uploadBlogImage.fields([
+router.post("/upload-blog", uploadRateLimiter, verifyJWT, uploadBlogImage.fields([
     {
         name: "coverImage",
         maxCount: 1
     }
-]), verifyJWT, parseJsonField("tags"), doValidate(publishSchema), idempotencyMiddleware, publish)
+]), parseJsonField("tags"), doValidate(publishSchema), idempotencyMiddleware, publish)
     
 router.get("/id/:blogId", optionalAuth, doValidate(getBlogByIdSchema, "params"), getBlog)
 

@@ -5,7 +5,9 @@ import jwt from "jsonwebtoken"
 import { createUser, findByEmailOrUsername, findByIdentifier, findByPkWithAllFields, findByResetToken, findUserByPk, updateUser } from "../repository/auth.repository.js";
 import generateAccessAndRefreshTokens from "../utils/generateAccessAndRefreshTokens.js"
 import { sendPasswordResetEmail } from "../utils/mailer.utils.js"
-import { buildPublicUrl } from "../config/s3.js"
+import path from "path"
+import { PutObjectCommand } from "@aws-sdk/client-s3"
+import s3, { bucketName, buildPublicUrl } from "../config/s3.js"
 
 const MAX_FAILED_ATTEMPTS = Number(process.env.LOGIN_MAX_FAILED_ATTEMPTS) || 5;
 const LOCK_DURATION_MS = Number(process.env.LOGIN_LOCK_DURATION_MS) || 15 * 60 * 1000;
@@ -25,11 +27,21 @@ const registerUser = async (data) => {
         throw new ApiError(409, "Either User with email or username already exists")
     }
 
-    const avatarPathKey = data.files?.avatar[0]?.key;
+    const avatar = data.files?.avatar?.[0];
 
-    if (!avatarPathKey) {
+    if (!avatar?.buffer) {
         throw new ApiError(400, "Avatar file is required")
     }
+
+    // Uploaded only now, after every check has passed.
+    const safeExt = path.extname(avatar.originalname).toLowerCase().replace(/[^.a-z0-9]/g, "");
+    const avatarPathKey = `uploads/userAvatars/${Date.now()}-${crypto.randomUUID()}${safeExt}`;
+    await s3.send(new PutObjectCommand({
+        Bucket: bucketName,
+        Key: avatarPathKey,
+        Body: avatar.buffer,
+        ContentType: avatar.mimetype,
+    }));
 
     const avatarImageUrl = buildPublicUrl(avatarPathKey);
 
@@ -56,8 +68,14 @@ const loginUser = async({identifier,password})=>{
 
     const user = await findByIdentifier(identifier)
 
+    // Same answer as a wrong password, so login can't be used to check
+    // which accounts exist (forgot-password already works this way).
     if(!user){
-        throw new ApiError(404,"User does not exist")
+        throw new ApiError(401,"Invalid user credentials")
+    }
+
+    if (user.status === "suspended") {
+        throw new ApiError(403, "This account has been suspended")
     }
 
     if (user.lockUntil && user.lockUntil > new Date()) {
@@ -110,7 +128,7 @@ const refreshAccessToken = async (incomingRefreshToken) => {
 
     const user = await findByPkWithAllFields(decoded.id)
 
-    if (!user || !user.refreshToken) {
+    if (!user || !user.refreshToken || user.status === "suspended") {
         throw new ApiError(401, "Invalid refresh token")
     }
 
@@ -146,9 +164,13 @@ const changeUserPassword = async({currentPassword, newPassword},userId)=>{
 
     const hashedNewPassword = await bcrypt.hash(newPassword,10)
 
-    await updateUser(user,{password:hashedNewPassword})
+    // A new refresh token replaces the stored one: every other session's
+    // token stops working, and this session keeps going on the new one.
+    const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(user)
 
-    return user;
+    await updateUser(user,{password:hashedNewPassword, refreshToken})
+
+    return { accessToken, refreshToken };
 }
 
 const requestPasswordReset = async({email})=>{

@@ -17,14 +17,18 @@ export const deleteCache = async (pattern) => {
         count: 100,
     });
 
-    stream.on("data", async (keys) => {
+    const deletes = [];
+
+    stream.on("data", (keys) => {
         if (keys.length) {
-            await redis.del(...keys);
+            deletes.push(redis.del(...keys));
         }
     });
 
-    return new Promise((resolve, reject) => {
+    // "end" fires when scanning stops, not when the DELs finish: wait for both.
+    await new Promise((resolve, reject) => {
         stream.on("end", resolve);
         stream.on("error", reject);
     });
+    await Promise.all(deletes);
 };

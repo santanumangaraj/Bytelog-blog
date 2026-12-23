@@ -8,9 +8,9 @@ import {
   faCircleCheck,
   faCircleXmark,
 } from "@fortawesome/free-solid-svg-icons";
-import { PINK } from "../../components/blog/blogUi.jsx";
 import { api, errorMessage, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
+import AdminTabs from "../components/AdminTabs.jsx";
 import AdminTable from "../components/AdminTable.jsx";
 import AdminStatusBadge from "../components/AdminStatusBadge.jsx";
 import AdminActionMenu from "../components/AdminActionMenu.jsx";
@@ -20,7 +20,7 @@ import AdminEmptyState from "../components/AdminEmptyState.jsx";
 
 const TABS = [
   { id: "all", label: "All" },
-  { id: "pending", label: "Pending" },
+  { id: "pending", label: "Open" },
   { id: "resolved", label: "Resolved" },
   { id: "dismissed", label: "Dismissed" },
 ];
@@ -101,7 +101,7 @@ const AdminReports = () => {
     { key: "targetType", label: "Type", render: (row) => <span className="capitalize">{row.targetType}</span> },
     { key: "reportedBy", label: "Reported By" },
     { key: "reason", label: "Reason", className: "max-w-[220px] truncate text-base-content/70" },
-    { key: "status", label: "Status", render: (row) => <AdminStatusBadge status={row.status} /> },
+    { key: "status", label: "Status", render: (row) => <AdminStatusBadge status={row.status} label={row.status === "pending" ? "Open" : undefined} /> },
     { key: "createdAt", label: "Created", render: (row) => new Date(row.createdAt).toLocaleDateString() },
     {
       key: "actions",
@@ -136,40 +136,18 @@ const AdminReports = () => {
   }
 
   return (
-    <div>
-      <AdminPageHeader title="Reports" subtitle="Review reported content and users" />
+    <div className="flex flex-col gap-6">
+      <AdminPageHeader label="Moderation" title="Reports" subtitle="What readers flagged. Auto-hide archives a post at the limit set in Settings." />
 
-      <div className="mt-6 -mx-1 overflow-x-auto px-1">
-        <div role="tablist" className="inline-flex min-w-full gap-1 rounded-full bg-base-100 p-1.5 shadow-sm sm:min-w-0">
-          {TABS.map((t) => {
-            const active = tab === t.id;
-            const count = t.id === "all" ? result.counts.all : result.counts[t.id];
-            return (
-              <button
-                key={t.id}
-                role="tab"
-                type="button"
-                aria-selected={active}
-                onClick={() => changeTab(t.id)}
-                className={`btn btn-sm gap-2 rounded-full border-0 px-4 font-semibold whitespace-nowrap ${
-                  active ? "text-white" : "btn-ghost text-base-content/70"
-                }`}
-                style={active ? { backgroundColor: PINK } : undefined}
-              >
-                {t.label}
-                {count != null && (
-                  <span className={`badge badge-sm ${active ? "border-0 bg-white/25 text-white" : "badge-ghost"}`}>
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <AdminTabs
+        label="Report status"
+        tabs={TABS.map((t) => ({ value: t.id, label: t.label, count: result.counts[t.id] }))}
+        value={tab}
+        onChange={changeTab}
+      />
 
-      <div className="mt-5">
-        <AdminTable columns={columns} data={result.rows} loading={loading} rowKey="id" emptyMessage="No reports in this view." />
+      <div>
+        <AdminTable columns={columns} data={result.rows} loading={loading} rowKey="id" emptyMessage={tab === "pending" || tab === "all" ? "Nothing to review. New reports show up here and on the dashboard." : "No reports in this view."} />
 
         <AdminPagination
           page={result.pagination.currentPage ?? 1}

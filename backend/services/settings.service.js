@@ -27,6 +27,20 @@ const DEFAULTS = {
         // Pending reports on one blog before it's hidden (archived). 0 = off.
         autoHideAfterReports: 0,
     },
+    seo: {
+        // Link-preview picture for pages without a cover (set by its own
+        // upload route, not by the section save).
+        shareImageUrl: "",
+        shareImageKey: "",
+        // The code Google Search Console gives you to prove you own the site.
+        googleVerification: "",
+        twitterHandle: "",
+    },
+    contact: {
+        contactEmail: "",
+        // One line across the top of every page. Empty = hidden.
+        announcement: "",
+    },
 }
 
 const SECTION_SCHEMAS = {
@@ -44,6 +58,16 @@ const SECTION_SCHEMAS = {
         requireApprovalForNewAuthors: Joi.boolean().required(),
         autoTrustAfterApproval: Joi.boolean().required(),
         autoHideAfterReports: Joi.number().integer().min(0).max(100).required(),
+    }),
+    seo: Joi.object({
+        googleVerification: Joi.string().trim().max(100).pattern(/^[A-Za-z0-9_-]*$/).allow("").required()
+            .messages({ "string.pattern.base": "Paste only the code from Google Search Console, not the whole tag" }),
+        twitterHandle: Joi.string().trim().pattern(/^@?[A-Za-z0-9_]{1,15}$/).allow("").required()
+            .messages({ "string.pattern.base": "An X handle is up to 15 letters, numbers or _" }),
+    }),
+    contact: Joi.object({
+        contactEmail: Joi.string().trim().email({ minDomainSegments: 2 }).allow("").required(),
+        announcement: Joi.string().trim().max(160).allow("").required(),
     }),
 }
 
@@ -73,12 +97,28 @@ const updateSettingsSection = async (section, values) => {
     const { error, value } = schema.validate(values, { stripUnknown: true })
     if (error) throw new ApiError(400, error.details[0].message)
 
-    await Setting.upsert({ section, value })
+    return await saveSection(section, value)
+}
+
+// Keeps keys the section save doesn't own (the share image's url and key).
+const saveSection = async (section, values) => {
+    const current = (await getSettings())[section]
+    await Setting.upsert({ section, value: { ...current, ...values } })
     cache = null
     return (await getSettings())[section]
 }
 
-// What the public site needs: name, description, maintenance flag.
-const getPublicSettings = async () => (await getSettings()).general
+// What the public site needs. Never the storage key.
+const getPublicSettings = async () => {
+    const { general, seo, contact } = await getSettings()
+    return {
+        ...general,
+        shareImageUrl: seo.shareImageUrl,
+        googleVerification: seo.googleVerification,
+        twitterHandle: seo.twitterHandle ? "@" + seo.twitterHandle.replace(/^@/, "") : "",
+        contactEmail: contact.contactEmail,
+        announcement: contact.announcement,
+    }
+}
 
-export { getSettings, updateSettingsSection, getPublicSettings, DEFAULTS as SETTINGS_DEFAULTS }
+export { getSettings, updateSettingsSection, saveSection, getPublicSettings, DEFAULTS as SETTINGS_DEFAULTS }

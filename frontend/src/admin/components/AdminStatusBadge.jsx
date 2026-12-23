@@ -1,42 +1,48 @@
 /**
- * AdminStatusBadge — generic status/role pill used across Blogs, Users, and
- * Reports tables. Covers every status vocabulary the admin panel deals with:
- *   blogs:   published | pending | draft | archived
+ * AdminStatusBadge — status/role pill used across the admin tables.
+ *   blogs:   published | pending ("In review") | draft | archived
  *   users:   active | suspended | trusted | unverified
  *   roles:   ADMIN | READER
- *   reports: pending | resolved | dismissed
- * Falls back to a neutral badge for anything unrecognized instead of hiding it.
+ *   reports: pending (open) | resolved | dismissed
+ * `label` overrides the text (Reports shows a pending report as "Open").
+ * Unknown values get a neutral pill instead of disappearing.
  */
+const OK = "bg-success/15 text-success";
+const INFO = "bg-info/15 text-info";
+const WARN = "bg-warning/20 text-warning-content dark:text-warning";
+const MUTED = "bg-base-300 text-base-content/70";
+const BAD = "bg-error/15 text-error";
+const PINK = "bg-[#FF2DAA]/12 text-[#C8157F] dark:text-[#FF6CC4]";
+const CYAN = "bg-[#55DDE0]/20 text-[#0B6467] dark:text-[#7FE7EA]";
+
 const TONE = {
-  published: "badge-success",
-  active: "badge-success",
-  resolved: "badge-success",
-  trusted: "badge-info",
-  admin: "badge-primary",
-
-  draft: "badge-warning",
-  pending: "badge-warning",
-  unverified: "badge-warning",
-
-  archived: "badge-ghost",
-  dismissed: "badge-ghost",
-  reader: "badge-ghost",
-  user: "badge-ghost",
-
-  suspended: "badge-error",
+  published: OK,
+  active: OK,
+  resolved: OK,
+  pending: INFO,
+  trusted: CYAN,
+  admin: PINK,
+  draft: WARN,
+  unverified: WARN,
+  archived: MUTED,
+  dismissed: MUTED,
+  reader: MUTED,
+  suspended: BAD,
 };
 
-const AdminStatusBadge = ({ status, className = "" }) => {
+const LABEL = { pending: "In review" };
+
+const AdminStatusBadge = ({ status, label, className = "" }) => {
   const normalized = String(status ?? "").toLowerCase();
   if (!normalized) return null;
 
-  const tone = TONE[normalized] ?? "badge-ghost";
-
   return (
     <span
-      className={`badge badge-sm ${tone} border-0 text-[10px] font-semibold tracking-wide uppercase ${className}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide whitespace-nowrap uppercase ${
+        TONE[normalized] ?? MUTED
+      } ${className}`}
     >
-      {status}
+      {label ?? LABEL[normalized] ?? status}
     </span>
   );
 };

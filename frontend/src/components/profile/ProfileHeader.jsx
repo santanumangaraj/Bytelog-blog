@@ -1,5 +1,6 @@
 import React from "react";
 import { CYAN, PINK } from "../blog/blogUi.jsx";
+import AvatarUploader from "./AvatarUploader.jsx";
 
 export const initialsOf = (name = "", email = "") => {
     const source = (name || "").trim() || (email || "").split("@")[0] || "";
@@ -8,7 +9,8 @@ export const initialsOf = (name = "", email = "") => {
     return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
 };
 
-const ProfileHeader = ({ user }) => {
+// onAvatarUpdated given = the photo can be changed here (your own profile).
+const ProfileHeader = ({ user, onAvatarUpdated }) => {
     const fullName = user?.fullName || user?.username || "ByteLog Writer";
     const avatar = user?.avatarImageUrl;
 
@@ -20,7 +22,9 @@ const ProfileHeader = ({ user }) => {
             />
             <div className="flex flex-col items-center gap-5 px-6 pb-8 text-center sm:flex-row sm:items-end sm:text-left sm:px-8">
                 <div className="-mt-12 shrink-0 sm:-mt-14">
-                    {avatar ? (
+                    {onAvatarUpdated ? (
+                        <AvatarUploader user={user} size={112} showHint={false} onUpdated={onAvatarUpdated} className="rounded-full border-4 border-base-100" />
+                    ) : avatar ? (
                         <img
                             src={avatar}
                             alt={fullName}

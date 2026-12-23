@@ -2,13 +2,12 @@ import { ApiError } from "../utils/ApiError.js"
 import bcrypt from "bcrypt"
 import crypto from "crypto"
 import jwt from "jsonwebtoken"
-import { createUser, findByEmailOrUsername, findByIdentifier, findByPkWithAllFields, findByResetToken, findByVerifyToken, findUserByPk, updateUser } from "../repository/auth.repository.js";
+import { createUser, findByEmailOrUsername, findByIdentifier, findByPkWithAllFields, findByResetToken, findByVerifyToken, findOtherUserWith, findUserByPk, updateUser } from "../repository/auth.repository.js";
 import generateAccessAndRefreshTokens from "../utils/generateAccessAndRefreshTokens.js"
 import { sendPasswordResetEmail, sendVerificationEmail } from "../utils/mailer.utils.js"
 import { getSettings } from "./settings.service.js"
-import path from "path"
-import { PutObjectCommand } from "@aws-sdk/client-s3"
-import s3, { bucketName, buildPublicUrl } from "../config/s3.js"
+import { deleteFromStorage, uploadToStorage } from "../utils/storage.utils.js"
+import { deleteCache } from "./redisCache.js"
 
 const LOCK_DURATION_MS = Number(process.env.LOGIN_LOCK_DURATION_MS) || 15 * 60 * 1000;
 const PASSWORD_RESET_EXPIRY_MS = Number(process.env.PASSWORD_RESET_EXPIRY_MS) || 30 * 60 * 1000;
@@ -53,16 +52,7 @@ const registerUser = async (data) => {
     }
 
     // Uploaded only now, after every check has passed.
-    const safeExt = path.extname(avatar.originalname).toLowerCase().replace(/[^.a-z0-9]/g, "");
-    const avatarPathKey = `uploads/userAvatars/${Date.now()}-${crypto.randomUUID()}${safeExt}`;
-    await s3.send(new PutObjectCommand({
-        Bucket: bucketName,
-        Key: avatarPathKey,
-        Body: avatar.buffer,
-        ContentType: avatar.mimetype,
-    }));
-
-    const avatarImageUrl = buildPublicUrl(avatarPathKey);
+    const { key: avatarPathKey, url: avatarImageUrl } = await uploadToStorage(avatar, "uploads/userAvatars");
 
     const hashedPassword = await bcrypt.hash(password,10)
     const newUser = await createUser({
@@ -263,7 +253,45 @@ const resetUserPassword = async({token,newPassword})=>{
     })
 }
 
+// Blog pages embed the author's name and photo, so cached ones go stale.
+const updateProfile = async (userId, { fullName, username, email }) => {
+    const user = await findByPkWithAllFields(userId)
+    const changes = {}
+
+    if (fullName !== undefined) changes.fullName = fullName
+    if (username !== undefined && username !== user.username) {
+        if (await findOtherUserWith(userId, "username", username)) throw new ApiError(409, "That username is taken")
+        changes.username = username
+    }
+    const emailChanged = email !== undefined && email.toLowerCase() !== user.email.toLowerCase()
+    if (emailChanged) {
+        if (await findOtherUserWith(userId, "email", email)) throw new ApiError(409, "That email is already used by another account")
+        // A new address has to be confirmed again.
+        Object.assign(changes, { email, emailVerified: false })
+    }
+
+    await updateUser(user, changes)
+    if (emailChanged) await startEmailVerification(user)
+    await deleteCache("cache:blogs:*")
+    return await findUserByPk(userId)
+}
+
+// The new photo is stored first; the old one is deleted only once the
+// account points at the new one.
+const replaceAvatar = async (userId, file) => {
+    if (!file?.buffer) throw new ApiError(400, "Choose a photo to upload")
+    const user = await findByPkWithAllFields(userId)
+    const oldKey = user.avatarImageKey
+    const { key, url } = await uploadToStorage(file, "uploads/userAvatars")
+    await updateUser(user, { avatarImageKey: key, avatarImageUrl: url })
+    deleteFromStorage(oldKey)
+    await deleteCache("cache:blogs:*")
+    return await findUserByPk(userId)
+}
+
 export {
+    updateProfile,
+    replaceAvatar,
     registerUser,
     loginUser,
     refreshAccessToken,

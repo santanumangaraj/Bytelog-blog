@@ -1,139 +1,140 @@
-import { NavLink } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faGaugeHigh,
+  faFileLines,
+  faUsers,
+  faFlag,
+  faGear,
+  faArrowRightFromBracket,
+} from "@fortawesome/free-solid-svg-icons";
 import { useAdminAuth } from "../auth/useAdminAuth";
+import { api, unwrap } from "../data/apiBridge.js";
+import { CYAN, PINK } from "../../components/blog/blogUi.jsx";
+import { initialsOf } from "../../components/profile/ProfileHeader.jsx";
 
-/**
- * AdminSidebar — main admin navigation.
- *
- * Routes with react-router-dom (matches the rest of the app) — NavLink's
- * built-in `isActive` gives active-state styling without any extra state.
- */
 const NAV = [
-  { to: "/admin/dashboard", label: "Dashboard", icon: "fa-gauge-high" },
-  { to: "/admin/blogs", label: "Blogs", icon: "fa-file-lines" },
-  { to: "/admin/users", label: "Users", icon: "fa-users" },
-  { to: "/admin/reports", label: "Reports", icon: "fa-flag" },
-  { to: "/admin/settings", label: "Settings", icon: "fa-gear" },
+  { to: "/admin/dashboard", label: "Dashboard", icon: faGaugeHigh },
+  { to: "/admin/blogs", label: "Blogs", icon: faFileLines, badge: "pending" },
+  { to: "/admin/users", label: "Users", icon: faUsers },
+  { to: "/admin/reports", label: "Reports", icon: faFlag },
+  { to: "/admin/settings", label: "Settings", icon: faGear },
 ];
 
-function SidebarBody({ collapsed = false, onNavigate }) {
+// Posts waiting for review, refreshed on every page change.
+const usePendingCount = () => {
+  const { pathname } = useLocation();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    api
+      .getAdminBlogs({ status: "pending", limit: 1 })
+      .then((res) => setCount(unwrap(res)?.stats?.pending ?? 0))
+      .catch(() => {});
+  }, [pathname]);
+  return count;
+};
+
+function SidebarBody({ onNavigate }) {
+  const navigate = useNavigate();
   const { user, logout } = useAdminAuth();
-  const name = user?.fullName ?? user?.name ?? "Admin";
-  const email = user?.email ?? "admin@bytelog.dev";
+  const pending = usePendingCount();
+  const name = user?.fullName ?? "Admin";
 
+  const handleLogout = async () => {
+    await logout?.();
+    navigate("/login", { replace: true });
+  };
+
+  // Fills the screen height; the page scrolls, the sidebar never does.
   return (
-    <div className="flex h-full flex-col border-r border-base-300 bg-base-200">
-      {/* Brand */}
-      <div className={`flex items-center gap-3 px-4 py-4 ${collapsed ? "justify-center px-0" : ""}`}>
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
-          <i className="fa-solid fa-code" />
+    <div className="flex h-screen flex-col gap-6 border-r border-base-300 bg-base-100 px-3 py-5">
+      <NavLink to="/admin/dashboard" onClick={onNavigate} className="flex flex-col gap-1 px-2">
+        <img src="/ByteLog.webp" alt="ByteLog" className="h-11 w-fit" />
+        <span className="pl-1 text-[11px] font-semibold tracking-[0.2em] text-base-content/50 uppercase">
+          Admin panel
         </span>
-        {!collapsed && (
-          <div className="min-w-0 leading-tight">
-            <p className="truncate font-display text-base font-bold text-base-content">ByteLog</p>
-            <p className="truncate text-xs text-base-content/60">Admin Panel</p>
-          </div>
-        )}
-      </div>
+      </NavLink>
 
-      <div className="mx-4 border-t border-base-300" />
-
-      {/* Nav */}
-      <nav className="flex-1 overflow-y-auto p-3">
-        <ul className="flex flex-col gap-1">
-          {NAV.map((item) => (
-            <li key={item.to}>
-              <NavLink
-                to={item.to}
-                onClick={onNavigate}
-                title={collapsed ? item.label : undefined}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
-                    collapsed ? "justify-center px-0" : ""
-                  } ${
-                    isActive
-                      ? "bg-primary/10 font-medium text-primary ring-1 ring-primary/20"
-                      : "text-base-content/70 hover:bg-base-300/60 hover:text-base-content"
-                  }`
-                }
+      <nav aria-label="Admin" className="flex flex-col gap-1">
+        {NAV.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              `flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors ${
+                isActive
+                  ? "bg-[#FF2DAA]/10 font-semibold text-[#C8157F] dark:text-[#FF6CC4]"
+                  : "text-base-content/75 hover:bg-base-200 hover:text-base-content"
+              }`
+            }
+          >
+            <FontAwesomeIcon icon={item.icon} className="w-4" aria-hidden="true" />
+            <span className="flex-1">{item.label}</span>
+            {item.badge === "pending" && pending > 0 && (
+              <span
+                className="rounded-full px-2 py-0.5 text-[11px] font-bold text-white"
+                style={{ backgroundColor: PINK }}
+                aria-label={`${pending} waiting for review`}
               >
-                <i className={`fa-solid ${item.icon} w-4 text-center`} aria-hidden="true" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
+                {pending}
+              </span>
+            )}
+          </NavLink>
+        ))}
       </nav>
 
-      {/* Profile + logout */}
-      <div className="border-t border-base-300 p-3">
+      <div className="mt-auto flex items-center gap-2 border-t border-base-300 pt-4">
         <NavLink
           to="/admin/profile"
           onClick={onNavigate}
-          className={`flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-base-300/60 ${
-            collapsed ? "justify-center" : ""
-          }`}
-          title={collapsed ? name : undefined}
+          title="Your profile"
+          className={({ isActive }) =>
+            `flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 transition-colors hover:bg-base-200 ${
+              isActive ? "bg-base-200" : ""
+            }`
+          }
         >
-          <div className="avatar placeholder">
-            <div className="size-8 rounded-full bg-secondary/20 text-xs font-semibold text-secondary">
-              {user?.avatarImageUrl ? (
-                <img src={user.avatarImageUrl} alt="" className="rounded-full" />
-              ) : (
-                <span>{name.slice(0, 2).toUpperCase()}</span>
-              )}
-            </div>
-          </div>
-          {!collapsed && (
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-medium text-base-content">{name}</p>
-              <p className="truncate text-xs text-base-content/60">{email}</p>
-            </div>
+          {user?.avatarImageUrl ? (
+            <img src={user.avatarImageUrl} alt="" className="size-9 shrink-0 rounded-full object-cover" />
+          ) : (
+            <span
+              className="grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold text-white"
+              style={{ backgroundImage: `linear-gradient(135deg, ${CYAN}, ${PINK})` }}
+            >
+              {initialsOf(name, user?.email)}
+            </span>
           )}
+          <span className="min-w-0 leading-tight">
+            <span className="block truncate text-sm font-semibold text-base-content">{name}</span>
+            <span className="block truncate text-xs text-base-content/55">View profile</span>
+          </span>
         </NavLink>
-
         <button
           type="button"
-          onClick={() => logout?.()}
-          className={`mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-base-content/70 transition-colors hover:bg-error/10 hover:text-error ${
-            collapsed ? "justify-center px-0" : ""
-          }`}
-          title={collapsed ? "Logout" : undefined}
+          onClick={handleLogout}
+          aria-label="Log out"
+          title="Log out"
+          className="grid size-11 shrink-0 place-items-center rounded-xl text-base-content/60 transition-colors hover:bg-error/10 hover:text-error"
         >
-          <i className="fa-solid fa-arrow-right-from-bracket w-4 text-center" aria-hidden="true" />
-          {!collapsed && <span>Logout</span>}
+          <FontAwesomeIcon icon={faArrowRightFromBracket} />
         </button>
       </div>
     </div>
   );
 }
 
-export default function AdminSidebar({
-  collapsed = false,
-  mobileOpen = false,
-  onCloseMobile,
-}) {
+export default function AdminSidebar({ mobileOpen = false, onCloseMobile }) {
   return (
     <>
-      {/* Desktop */}
-      <aside
-        className={`hidden shrink-0 transition-[width] duration-200 ease-out lg:block ${
-          collapsed ? "w-[76px]" : "w-64"
-        }`}
-      >
-        <div className={`fixed inset-y-0 left-0 ${collapsed ? "w-[76px]" : "w-64"} transition-[width] duration-200 ease-out`}>
-          <SidebarBody collapsed={collapsed} />
-        </div>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 lg:block">
+        <SidebarBody />
       </aside>
 
-      {/* Mobile drawer */}
-      <div
-        className={`fixed inset-0 z-40 lg:hidden ${mobileOpen ? "" : "pointer-events-none"}`}
-        aria-hidden={!mobileOpen}
-      >
+      <div className={`fixed inset-0 z-40 lg:hidden ${mobileOpen ? "" : "pointer-events-none"}`} aria-hidden={!mobileOpen}>
         <div
-          className={`absolute inset-0 bg-black/50 transition-opacity duration-200 ${
-            mobileOpen ? "opacity-100" : "opacity-0"
-          }`}
+          className={`absolute inset-0 bg-black/50 transition-opacity duration-200 ${mobileOpen ? "opacity-100" : "opacity-0"}`}
           onClick={onCloseMobile}
         />
         <div

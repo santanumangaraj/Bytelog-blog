@@ -10,7 +10,7 @@ import {
   faTrashCan,
   faRotateRight,
 } from "@fortawesome/free-solid-svg-icons";
-import { api, listOf, unwrap } from "../data/apiBridge.js";
+import { api, errorMessage, listOf, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
 import AdminStatCard from "../components/AdminStatCard.jsx";
 import AdminTable from "../components/AdminTable.jsx";
@@ -57,36 +57,24 @@ const AdminDashboard = () => {
     }
   }, [range]);
 
+  // The dashboard call returns userGrowth for the chosen range, so a range
+  // change simply reloads it.
   useEffect(() => {
     load();
   }, [load]);
 
-  useEffect(() => {
-    if (!data) return;
-    if (range === "7d") {
-      setGrowth(data.userGrowth ?? []);
-      return;
-    }
-    let alive = true;
-    api.getAdminUserGrowth(range).then((res) => {
-      if (alive) setGrowth(unwrap(res) ?? []);
-    });
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [range]);
+  const [deleteError, setDeleteError] = useState("");
 
   const confirmDeleteBlog = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    setDeleteError("");
     try {
       await api.deleteAdminBlog(deleteTarget.id);
-      setData((prev) => ({
-        ...prev,
-        recentBlogs: prev.recentBlogs.filter((b) => b.id !== deleteTarget.id),
-      }));
       setDeleteTarget(null);
+      load();
+    } catch (err) {
+      setDeleteError(errorMessage(err));
     } finally {
       setDeleting(false);
     }
@@ -257,9 +245,14 @@ const AdminDashboard = () => {
         confirmLabel="Delete"
         variant="danger"
         loading={deleting}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={() => {
+          setDeleteTarget(null);
+          setDeleteError("");
+        }}
         onConfirm={confirmDeleteBlog}
-      />
+      >
+        {deleteError && <p className="text-sm text-error">{deleteError}</p>}
+      </AdminConfirmModal>
     </div>
   );
 };

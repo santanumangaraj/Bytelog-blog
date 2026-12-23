@@ -12,7 +12,7 @@ import {
   faCircleCheck,
   faTrashCan,
 } from "@fortawesome/free-solid-svg-icons";
-import { api, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
+import { api, errorMessage, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
 import AdminStatCard from "../components/AdminStatCard.jsx";
 import AdminTable from "../components/AdminTable.jsx";
@@ -91,42 +91,43 @@ const AdminUsers = () => {
     setNextRole(row.role);
   };
 
-  const confirmRoleChange = async () => {
-    if (!roleTarget) return;
-    setRoleSaving(true);
+  // Shown inside whichever modal's action failed (e.g. "You can't do this
+  // to your own account"); cleared when it closes.
+  const [actionError, setActionError] = useState("");
+  const closeModals = () => {
+    setRoleTarget(null);
+    setStatusTarget(null);
+    setDeleteTarget(null);
+    setActionError("");
+  };
+
+  // Runs one modal action: on success close and reload, on failure keep the
+  // modal open with the server's message.
+  const runAction = async (setBusy, action) => {
+    setBusy(true);
+    setActionError("");
     try {
-      await api.updateAdminUserRole(roleTarget.id, nextRole);
-      setRoleTarget(null);
+      await action();
+      closeModals();
       load(true);
+    } catch (err) {
+      setActionError(errorMessage(err));
     } finally {
-      setRoleSaving(false);
+      setBusy(false);
     }
   };
 
-  const confirmStatusToggle = async () => {
-    if (!statusTarget) return;
-    setStatusSaving(true);
-    try {
-      const next = statusTarget.status === "active" ? "suspended" : "active";
-      await api.updateAdminUserStatus(statusTarget.id, next);
-      setStatusTarget(null);
-      load(true);
-    } finally {
-      setStatusSaving(false);
-    }
-  };
+  const confirmRoleChange = () =>
+    roleTarget && runAction(setRoleSaving, () => api.updateAdminUserRole(roleTarget.id, nextRole));
 
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.deleteAdminUser(deleteTarget.id);
-      setDeleteTarget(null);
-      load(true);
-    } finally {
-      setDeleting(false);
-    }
-  };
+  const confirmStatusToggle = () =>
+    statusTarget &&
+    runAction(setStatusSaving, () =>
+      api.updateAdminUserStatus(statusTarget.id, statusTarget.status === "active" ? "suspended" : "active"),
+    );
+
+  const confirmDelete = () =>
+    deleteTarget && runAction(setDeleting, () => api.deleteAdminUser(deleteTarget.id));
 
   const columns = [
     {
@@ -272,9 +273,10 @@ const AdminUsers = () => {
         confirmLabel="Save"
         variant="default"
         loading={roleSaving}
-        onCancel={() => setRoleTarget(null)}
+        onCancel={closeModals}
         onConfirm={confirmRoleChange}
       >
+        {actionError && <p className="mb-2 text-sm text-error">{actionError}</p>}
         <select value={nextRole} onChange={(e) => setNextRole(e.target.value)} className="select select-sm select-bordered w-full rounded-xl">
           {ROLE_OPTIONS.filter((o) => o.value !== "all").map((o) => (
             <option key={o.value} value={o.value}>
@@ -297,20 +299,24 @@ const AdminUsers = () => {
         confirmLabel={statusTarget?.status === "active" ? "Suspend" : "Reactivate"}
         variant={statusTarget?.status === "active" ? "danger" : "default"}
         loading={statusSaving}
-        onCancel={() => setStatusTarget(null)}
+        onCancel={closeModals}
         onConfirm={confirmStatusToggle}
-      />
+      >
+        {actionError && <p className="text-sm text-error">{actionError}</p>}
+      </AdminConfirmModal>
 
       <AdminConfirmModal
         open={Boolean(deleteTarget)}
         title="Delete this user?"
-        description={deleteTarget ? `${deleteTarget.name}'s account will be permanently removed. This cannot be undone.` : ""}
+        description={deleteTarget ? `${deleteTarget.name}'s account, blogs and likes will be permanently removed. This cannot be undone.` : ""}
         confirmLabel="Delete"
         variant="danger"
         loading={deleting}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={closeModals}
         onConfirm={confirmDelete}
-      />
+      >
+        {actionError && <p className="text-sm text-error">{actionError}</p>}
+      </AdminConfirmModal>
     </div>
   );
 };

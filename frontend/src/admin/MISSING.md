@@ -40,33 +40,32 @@ shapes hold.
 non-admin → `/`, admin → renders the panel.
 
 This is a **frontend convenience only**. Every admin mutation must be
-independently re-checked server-side (`req.user.role === "ADMIN"`) — the
-backend already does this for the two admin capabilities that exist today
-(delete-any-blog, tag create/delete; see `backend/middlewares/auth.middleware.js`'s
-`verifyAdmin` and `backend/routes/tags.route.js`). The rest of this panel
-(users, reports, settings) has **no backend counterpart yet** — see "Stubs"
-below.
+independently re-checked server-side (`req.user.role === "ADMIN"`). The
+backend does: every `/api/v2/admin/*` route runs `verifyJWT` + `verifyAdmin`
+(`backend/routes/admin.route.js`), and delete-any-blog checks the role in
+`blog.service.js#deleteABlog`. Reports and settings have no backend yet — see
+"What needs a real backend endpoint" below.
 
 ## Data contracts
 
-### Dashboard — `getAdminDashboard({ growthRange })`
+### Dashboard — `getAdminDashboard({ growthRange })` — **wired**
+`GET /api/v2/admin/dashboard?growthRange=7d|30d|90d`
 ```js
 {
   stats: {
-    totalUsers, usersChange,       // usersChange etc. are % deltas, may be negative
-    totalBlogs, blogsChange,
-    publishedBlogs, publishedChange,
-    draftBlogs, draftChange,
+    totalUsers, usersChange,       // % growth of the total over the last 30 days;
+    totalBlogs, blogsChange,       // null when there was nothing 30 days ago
+    publishedBlogs, draftBlogs,    // no % change: status history isn't stored
   },
-  userGrowth: [{ label, date, users }],       // matches `growthRange`
-  publishingActivity: [{ label, published, draft }],
-  statusDistribution: [{ status, count }],    // status: "Published"|"Draft"|"Archived"|"Pending"
-  recentBlogs: [...Blog],                     // shape below, first 5
-  recentUsers: [...User],                     // shape below, first 5
+  userGrowth: [{ label, date, users }],       // total users at the end of each day (UTC) of the range
+  publishingActivity: [{ label, published, draft }], // blogs created per month, last 6 months
+  statusDistribution: [{ status, count }],    // "Published"|"Draft"|"Archived", zero counts left out
+  recentBlogs: [...Blog],                     // same shape as the Blogs rows, newest 5
+  recentUsers: [...User],                     // same shape as the Users rows, newest 5
 }
 ```
-`getAdminUserGrowth(range)` → `[{ label, date, users }]`, used when the
-dashboard's range selector changes to something other than the initial load.
+Changing the range reloads the whole dashboard call; there is no separate
+growth endpoint.
 
 ### Blogs — `getAdminBlogs({ page, limit, query, status, author, sort })` — **wired**
 ```js
@@ -88,10 +87,11 @@ status/any author, unlike the public `GET /blogs` which is published-only).
 `status`/`author` are only sent when actually filtering (not the literal
 string `"all"`). `likes` is a real per-blog count (`backend/repository/admin.repository.js#countLikesPerBlog`).
 
-`updateAdminBlogStatus(id, status)` and `deleteAdminBlog(id)` — still
-**stubs** (`null`). "View"/"Edit" actions navigate to the real, already-working
-public routes (`/blog/:slug`, `/blog/:slug/edit`) — those already work
-against real data once `getAdminBlogs` returns real rows with real slugs.
+`updateAdminBlogStatus(id, status)` → `PATCH /api/v2/admin/blogs/:blogId/status`
+(any blog; `publishedAt` is set when moved to published, cleared otherwise).
+`deleteAdminBlog(id)` → the public `DELETE /api/v2/blogs/delete-blog/:blogId`,
+which already lets an admin delete any blog. "View"/"Edit" go to the public
+`/blog/:slug` and `/blog/:slug/edit` pages.
 
 ### Users — `getAdminUsers({ page, limit, query, role, status, sort })` — **wired**
 ```js
@@ -113,11 +113,18 @@ actually filtering.
 **User status:** `users.status` (`"active" | "suspended"`) is a real column
 (migration `20260904115754-add-status-in-user.js`). `getAdminUsersList`
 filters on it, and the backend enforces it: a suspended user can't log in,
-refresh a session, or pass `verifyJWT`. `updateAdminUserStatus` (the
-suspend/reactivate mutation) is still a stub — it needs a backend route.
+refresh a session, or pass `verifyJWT`.
 
-`updateAdminUserRole(id, role)`, `updateAdminUserStatus(id, status)`,
-`deleteAdminUser(id)` — still **stubs** (`null`).
+Wired mutations (all refuse the admin's own account with a 400, so the last
+admin can't lock everyone out):
+- `updateAdminUserRole(id, role)` → `PATCH /api/v2/admin/users/:userId/role`
+- `updateAdminUserStatus(id, status)` → `PATCH /api/v2/admin/users/:userId/status`
+  (suspending also clears their refresh token)
+- `deleteAdminUser(id)` → `DELETE /api/v2/admin/users/:userId`. The database
+  cascades to their blogs, likes and blog tags; their cover images and avatar
+  are queued for deletion from storage.
+
+A failed action keeps its modal open and shows the server's message.
 
 ### Reports — `getAdminReports({ page, limit, status })`
 ```js
@@ -147,52 +154,31 @@ suspend/reactivate mutation) is still a stub — it needs a backend route.
 `updateAdminSettings(section, values)` — **stub**, called per-section (one
 save button per card).
 
-### Admin profile — `getAdminProfile()`
-```js
-{ id, fullName, username, email, role, status, avatarUrl, joinedAt }
-```
-`AdminProfile.jsx` is the one page that isn't fully blank right now — it
-reads real `fullName`/`username`/`email`/`role`/`joinedAt` straight from
-`useAdminAuth()` (the project's actual logged-in-user session, via
-`AuthContext`), and only falls back to this stub for `status`, which has no
-real equivalent yet. No `updateAdminProfile` mutation exists in `adminApi.js`,
-so there's deliberately no edit form (per the brief: don't invent endpoints).
+### Admin profile — `getAdminProfile()` — **wired**
+`GET /api/v2/users/current-user` → `{ id, username, fullName, email, avatarImageUrl, role, status, createdAt }`.
+`AdminProfile.jsx` shows `AuthContext`'s user at once, then fills in fresh
+values (including `status`) from this call. There's no profile-edit form:
+no update endpoint exists.
 
 ## Current state
 
-**Live, real data, tested end-to-end** — `getAdminBlogs` → `GET
-/api/v2/admin/blogs` and `getAdminUsers` → `GET /api/v2/admin/users`
-(`backend/routes/admin.route.js`, `backend/services/admin.service.js`,
-`backend/repository/admin.repository.js`). `AdminBlogs.jsx`/`AdminUsers.jsx`
-show real rows, real pagination, real stats now.
+**Live** (`backend/routes/admin.route.js`, every route `verifyJWT` +
+`verifyAdmin`): dashboard, blogs list + status + delete, users list + role +
+status + delete, profile. Checked against a real MySQL + Redis: dashboard
+numbers, publishedAt handling, self-action refusal, suspend/reactivate, and
+the cascade on user delete.
 
-**Still `async () => null` stubs** — `getAdminDashboard`, `getAdminUserGrowth`,
-`getAdminReports`, `getAdminSettings`, `getAdminProfile`, and every mutation
-(`updateAdminBlogStatus`, `deleteAdminBlog`, `updateAdminUserRole`,
-`updateAdminUserStatus`, `deleteAdminUser`, `updateAdminReportStatus`,
-`updateAdminSettings`). Their pages treat the `null`/falsy response as a
-failure and show `AdminEmptyState`'s "not connected yet" view.
+**Still `async () => null` stubs:** `getAdminReports`,
+`updateAdminReportStatus`, `getAdminSettings`, `updateAdminSettings`. Their
+pages show `AdminEmptyState`'s "not connected yet" view.
 
 ## What needs a real backend endpoint
 
-Still needed: `getAdminDashboard`, `getAdminUserGrowth`, `getAdminReports`,
-`getAdminSettings`, `getAdminProfile`, and every mutation listed above — none
-have a backend route yet.
-
-The two admin capabilities that are real end-to-end on the backend but not
-yet *called from this panel*:
-- **Delete any blog** — `DELETE /api/v2/blogs/delete-blog/:blogId`
-  (`backend/services/blog.service.js#deleteABlog`, already allows
-  `requester.role === "ADMIN"` regardless of ownership).
-- **Tag management** — `POST /api/v2/tags`, `DELETE /api/v2/tags/:tagId`
-  (`backend/routes/tags.route.js`, admin-only).
-
-`AdminBlogs.jsx`'s delete/status actions still go through the `adminApi.js`
-stub, not that real blog-delete endpoint. Wiring `deleteAdminBlog` to the
-real `DELETE /blogs/delete-blog/:blogId` (via `src/routes/api.js`'s existing
-`deleteBlog(blogId)`) is the natural next step — the read side (`GET
-/admin/blogs`) is done, the delete side already works and is tested, only
-the wiring between them is missing.
+- **Reports:** needs a `reports` table, a way for readers to report a blog or
+  user (nothing in the public site does this yet), then the list/status routes.
+- **Settings:** needs a settings table, and each setting has to actually
+  change behaviour somewhere (e.g. `maxLoginAttempts` is an env var today).
+- **Tags:** only `GET /api/v2/tags` exists; there is no create/delete route.
 
 ## Component/design notes for future maintainers
 

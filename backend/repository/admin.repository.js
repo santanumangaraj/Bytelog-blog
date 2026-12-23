@@ -1,3 +1,4 @@
+import { Op } from "sequelize";
 import db from "../models/index.js";
 
 const User = db.user;
@@ -74,7 +75,52 @@ const countUserStats = async () => {
     return { total, admins, active: total - suspended, suspended }
 }
 
+const countUsersBefore = (date) => User.count({ where: { createdAt: { [Op.lt]: date } } })
+const countBlogsBefore = (date) => Blog.count({ where: { createdAt: { [Op.lt]: date } } })
+
+// New sign-ups per day since `since`, as a Map "YYYY-MM-DD" -> count.
+// DATE_FORMAT returns a plain string (DATE() would come back as a JS Date).
+const countNewUsersPerDay = async (since) => {
+    const day = db.sequelize.fn("DATE_FORMAT", db.sequelize.col("createdAt"), "%Y-%m-%d")
+    const rows = await User.findAll({
+        where: { createdAt: { [Op.gte]: since } },
+        attributes: [[day, "day"], [db.sequelize.fn("COUNT", db.sequelize.col("id")), "count"]],
+        group: [day],
+        raw: true,
+    })
+    return new Map(rows.map((r) => [r.day, Number(r.count)]))
+}
+
+// Blogs created per month and status since `since`: [{ month: "YYYY-MM", status, count }].
+const countBlogsPerMonthAndStatus = async (since) => {
+    const month = db.sequelize.fn("DATE_FORMAT", db.sequelize.col("createdAt"), "%Y-%m")
+    const rows = await Blog.findAll({
+        where: { createdAt: { [Op.gte]: since } },
+        attributes: [[month, "month"], "status", [db.sequelize.fn("COUNT", db.sequelize.col("id")), "count"]],
+        group: [month, "status"],
+        raw: true,
+    })
+    return rows.map((r) => ({ month: r.month, status: r.status, count: Number(r.count) }))
+}
+
+// Every cover key a user's blogs hold, soft-deleted ones too, so their
+// files can be removed from storage when the user is deleted.
+const findCoverKeysByAuthor = async (userId) => {
+    const rows = await Blog.findAll({
+        where: { author: userId },
+        attributes: ["coverImageKey"],
+        paranoid: false,
+        raw: true,
+    })
+    return rows.map((r) => r.coverImageKey).filter(Boolean)
+}
+
 export {
+    countUsersBefore,
+    countBlogsBefore,
+    countNewUsersPerDay,
+    countBlogsPerMonthAndStatus,
+    findCoverKeysByAuthor,
     countBlogsByStatus,
     findDistinctAuthorNames,
     findAndCountAllUsers,

@@ -236,7 +236,7 @@ const AdminBlogs = () => {
         title="Blogs"
         subtitle="Every post on ByteLog. New authors' posts wait here for review."
         actions={
-          <button type="button" onClick={() => navigate("/add")} className="btn rounded-full border-0 bg-gradient-to-br from-[#55DDE0] to-[#FF2DAA] px-6 font-semibold text-white">
+          <button type="button" onClick={() => navigate("/admin/write")} className="btn rounded-full border-0 bg-gradient-to-br from-[#55DDE0] to-[#FF2DAA] px-6 font-semibold text-white">
             + Write a post
           </button>
         }

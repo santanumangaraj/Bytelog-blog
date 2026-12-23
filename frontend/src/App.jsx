@@ -62,6 +62,7 @@ const App=()=>{
         <Route path="reports" element={<AdminReports/>}/>
         <Route path="settings" element={<AdminSettings/>}/>
         <Route path="profile" element={<AdminProfile/>}/>
+        <Route path="write" element={<AddBlog/>}/>
       </Route>
     </Route>
   ))

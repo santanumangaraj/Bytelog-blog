@@ -105,7 +105,7 @@ function SidebarBody({ collapsed = false, onToggleCollapse, onNavigate }) {
       </NavLink>
 
       <Link
-        to="/add"
+        to="/admin/write"
         onClick={onNavigate}
         title="Write a post"
         aria-label="Write a post"

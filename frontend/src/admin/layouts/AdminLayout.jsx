@@ -9,6 +9,7 @@ const TITLES = {
   "/admin/users": "Users",
   "/admin/reports": "Reports",
   "/admin/settings": "Settings",
+  "/admin/write": "Write a post",
 };
 
 /**

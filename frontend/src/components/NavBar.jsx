@@ -98,8 +98,13 @@ const NavBar = ()=>{
                         <ul
                             tabIndex={0}
                             className="menu menu-sm dropdown-content bg-base-100 rounded-box z-[1] mt-1 w-40 p-2 shadow-md shadow-base-300">
+                            {user.role === "ADMIN" && (
+                                <li>
+                                    <NavLink to="/admin/dashboard">Admin panel</NavLink>
+                                </li>
+                            )}
                             <li>
-                                <NavLink to="/profile">
+                                <NavLink to={user.role === "ADMIN" ? "/admin/profile" : "/profile"}>
                                     Your profile
                                 </NavLink>
                             </li>
@@ -183,8 +188,13 @@ const NavBar = ()=>{
                                     </ul>
                                 </div>
                                 <ul className="menu gap-1 p-4 text-base ">
+                                    {user.role === "ADMIN" && (
+                                        <li>
+                                            <NavLink to="/admin/dashboard">Admin panel</NavLink>
+                                        </li>
+                                    )}
                                     <li>
-                                        <NavLink to="/profile">
+                                        <NavLink to={user.role === "ADMIN" ? "/admin/profile" : "/profile"}>
                                             Your profile
                                         </NavLink>
                                     </li>

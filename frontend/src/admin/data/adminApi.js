@@ -98,6 +98,21 @@ export const updateAdminUserTrust = async (id, trusted) =>
 export const deleteAdminUser = async (id) =>
   (await API.delete(`/admin/users/${id}`)).data.data;
 
+/* ---------------- tags ---------------- */
+
+// GET /api/v2/admin/tags -> [{ id, name, slug, blogCount }]
+export const getAdminTags = async () => (await API.get("/admin/tags")).data.data;
+
+// Adds the names that don't exist yet -> { created, skipped }
+export const addAdminTags = async (names) => (await API.post("/admin/tags", { names })).data.data;
+
+// Renames only; the tag's link (slug) stays the same.
+export const renameAdminTag = async (id, name) => (await API.patch(`/admin/tags/${id}`, { name })).data.data;
+
+// moveTo: another tag id to give its posts first (optional).
+export const deleteAdminTag = async (id, moveTo) =>
+  (await API.delete(`/admin/tags/${id}`, { params: moveTo ? { moveTo } : {} })).data.data;
+
 /* ---------------- reports ---------------- */
 
 // GET /api/v2/admin/reports?page&limit&status -> { rows, pagination, counts }

@@ -9,6 +9,7 @@ import AdminUsers from "./admin/pages/AdminUsers.jsx"
 import AdminReports from "./admin/pages/AdminReports.jsx"
 import AdminSettings from "./admin/pages/AdminSettings.jsx"
 import AdminProfile from "./admin/pages/AdminProfile.jsx"
+import AdminTags from "./admin/pages/AdminTags.jsx"
 import Home from "./pages/Home"
 import Login from "./pages/Login"
 import Register from "./pages/Register"
@@ -59,6 +60,7 @@ const App=()=>{
         <Route path="dashboard" element={<AdminDashboard/>}/>
         <Route path="blogs" element={<AdminBlogs/>}/>
         <Route path="users" element={<AdminUsers/>}/>
+        <Route path="tags" element={<AdminTags/>}/>
         <Route path="reports" element={<AdminReports/>}/>
         <Route path="settings" element={<AdminSettings/>}/>
         <Route path="profile" element={<AdminProfile/>}/>

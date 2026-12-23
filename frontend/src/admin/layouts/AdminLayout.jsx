@@ -7,6 +7,7 @@ const TITLES = {
   "/admin/dashboard": "Dashboard",
   "/admin/blogs": "Blogs",
   "/admin/users": "Users",
+  "/admin/tags": "Tags",
   "/admin/reports": "Reports",
   "/admin/settings": "Settings",
   "/admin/write": "Write a post",

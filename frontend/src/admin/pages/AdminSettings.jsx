@@ -110,6 +110,7 @@ const AdminSettings = () => {
       // The server returns the section as saved (trimmed, defaults filled in).
       const saved = unwrap(await api.updateAdminSettings(section, settings[section]));
       if (saved) patch(section, saved);
+      window.dispatchEvent(new Event("admin:settings-saved")); // sidebar refreshes its maintenance warning
       flash();
     } catch (err) {
       setErrors((prev) => ({ ...prev, [section]: errorMessage(err) }));

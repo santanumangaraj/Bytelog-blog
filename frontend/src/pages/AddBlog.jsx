@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {  faCircleExclamation, faCircleCheck } from "@fortawesome/free-solid-svg-icons";
 import { createBlog, getAllTags } from "../routes/api.js";
@@ -26,6 +26,7 @@ const INITIAL_FORM = {
 
 const AddBlog = () => {
   const navigate = useNavigate();
+  const inAdmin = useLocation().pathname.startsWith("/admin");
   const { user } = useAuth();
 
   const [form, setForm] = useState(INITIAL_FORM);
@@ -159,7 +160,8 @@ const AddBlog = () => {
             ? "Submitted for review. It goes live once an admin approves it."
             : "Your blog has been published.";
         setSuccess(message);
-        if (created?.id) navigate(`/blog/${created.slug}`, { state: { flash: message } });
+        if (inAdmin) navigate("/admin/blogs");
+        else if (created?.id) navigate(`/blog/${created.slug}`, { state: { flash: message } });
         else navigate("/blogs");
         return;
       }

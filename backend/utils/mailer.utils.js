@@ -96,18 +96,29 @@ const sendEmail = async (toEmail, content) => {
 
 const sendPasswordResetEmail = (toEmail, resetUrl) => sendEmail(toEmail, buildContent(resetUrl));
 
-// A short plain notice to each admin (new report, new user). Never throws:
-// a mail failure must not fail the request that triggered it.
-const sendAdminNotice = async (toEmails, subject, lines) => {
-    const text = lines.join("\n");
-    const html = `<div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">${lines
-        .map((line) => `<p>${escapeHtml(line)}</p>`)
-        .join("")}</div>`;
-
-    const results = await Promise.allSettled(toEmails.map((to) => sendEmail(to, { subject, text, html })));
-    results
-        .filter((r) => r.status === "rejected")
-        .forEach((r) => console.error("Admin notice email failed:", r.reason?.message));
+const buildVerifyContent = (verifyUrl) => {
+    const safeUrl = escapeHtml(verifyUrl);
+    return {
+        subject: "Verify your ByteLog email",
+        text:
+            "Welcome to ByteLog! Confirm your email address with this link (expires in 24 hours):\n\n" +
+            `${verifyUrl}\n\nIf you didn't create an account, you can ignore this email.`,
+        html: `
+            <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
+                <h2 style="margin-bottom: 8px;">Confirm your email</h2>
+                <p>Welcome to ByteLog! Confirm your email address so you can publish. This link expires in 24 hours.</p>
+                <p>
+                    <a href="${safeUrl}"
+                       style="display:inline-block;margin:16px 0;padding:10px 24px;background:#FF2DAA;color:#fff;border-radius:999px;text-decoration:none;font-weight:600;">
+                        Verify Email
+                    </a>
+                </p>
+                <p style="color:#666;font-size:13px;">If you didn't create an account, you can ignore this email.</p>
+            </div>
+        `,
+    };
 };
 
-export { sendPasswordResetEmail, sendAdminNotice };
+const sendVerificationEmail = (toEmail, verifyUrl) => sendEmail(toEmail, buildVerifyContent(verifyUrl));
+
+export { sendPasswordResetEmail, sendVerificationEmail };

@@ -6,13 +6,14 @@ const Blog = db.blog;
 const Like = db.like;
 
 const countBlogsByStatus = async () => {
-    const [total, published, draft, archived] = await Promise.all([
+    const [total, published, draft, archived, pending] = await Promise.all([
         Blog.count(),
         Blog.count({ where: { status: "published" } }),
         Blog.count({ where: { status: "draft" } }),
         Blog.count({ where: { status: "archived" } }),
+        Blog.count({ where: { status: "pending" } }),
     ])
-    return { total, published, draft, archived }
+    return { total, published, draft, archived, pending }
 }
 
 // Two simple, self-contained queries (distinct author ids, then those

@@ -1,8 +1,8 @@
 import { Router } from "express"
 import { verifyJWT, verifyAdmin } from "../middlewares/auth.middleware.js"
 import { doValidate } from "../middlewares/validate.middleware.js"
-import { changeBlogStatus, changeReportStatus, changeUserRole, changeUserStatus, deleteUser, fetchedAdminBlogs, fetchedAdminDashboard, fetchedAdminReports, fetchedAdminSettings, fetchedAdminUsers, saveSettingsSection } from "../controllers/admin.controller.js"
-import { getAdminBlogsSchema, getAdminDashboardSchema, getAdminUsersSchema, setUserRoleSchema, setUserStatusSchema, userIdParamSchema } from "../validations/admin.validation.js"
+import { changeBlogStatus, changeReportStatus, changeUserRole, changeUserStatus, changeUserTrust, deleteUser, fetchedAdminBlogs, fetchedAdminDashboard, fetchedAdminReports, fetchedAdminSettings, fetchedAdminUsers, saveSettingsSection } from "../controllers/admin.controller.js"
+import { getAdminBlogsSchema, getAdminDashboardSchema, getAdminUsersSchema, setUserRoleSchema, setUserStatusSchema, setUserTrustSchema, userIdParamSchema } from "../validations/admin.validation.js"
 import { getBlogByIdSchema, toggleStatusBodySchema } from "../validations/blog.validation.js"
 import { getAdminReportsSchema, reportIdParamSchema, setReportStatusSchema, settingsSectionParamSchema } from "../validations/report.validation.js"
 const router = Router()
@@ -18,6 +18,7 @@ router.patch("/blogs/:blogId/status", doValidate(getBlogByIdSchema, "params"), d
 router.get("/users", doValidate(getAdminUsersSchema, "query"), fetchedAdminUsers)
 router.patch("/users/:userId/role", doValidate(userIdParamSchema, "params"), doValidate(setUserRoleSchema), changeUserRole)
 router.patch("/users/:userId/status", doValidate(userIdParamSchema, "params"), doValidate(setUserStatusSchema), changeUserStatus)
+router.patch("/users/:userId/trust", doValidate(userIdParamSchema, "params"), doValidate(setUserTrustSchema), changeUserTrust)
 router.delete("/users/:userId", doValidate(userIdParamSchema, "params"), deleteUser)
 
 router.get("/reports", doValidate(getAdminReportsSchema, "query"), fetchedAdminReports)

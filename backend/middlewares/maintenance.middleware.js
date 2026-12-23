@@ -3,7 +3,7 @@ import { getSettings } from "../services/settings.service.js"
 
 // Login, refresh and logout stay open so an admin can sign in and switch
 // maintenance mode off again. Paths are relative to /api/v2, where this is mounted.
-const ALWAYS_OPEN = ["/users/login", "/users/refresh-token", "/users/logout"]
+const ALWAYS_OPEN = ["/users/login", "/users/refresh-token", "/users/logout", "/users/verify-email"]
 
 const isAdminRequest = (req) => {
     const token = req.cookies?.accessToken || req.header("Authorization")?.replace("Bearer ", "")

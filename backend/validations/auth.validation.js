@@ -30,7 +30,12 @@ const resetPasswordSchema = Joi.object({
     newPassword: Joi.string().min(8).max(100).required()
 })
 
+const verifyEmailSchema = Joi.object({
+    token: Joi.string().hex().length(64).required()
+})
+
 export {
+    verifyEmailSchema,
     registerSchema,
     loginSchema,
     changePasswordSchema,

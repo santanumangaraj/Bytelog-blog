@@ -1,12 +1,10 @@
 import { ApiError } from "../utils/ApiError.js"
-import { sendAdminNotice } from "../utils/mailer.utils.js"
 import { findBlogByPk, updateBlog } from "../repository/blog.repository.js"
 import { findUserByPk } from "../repository/auth.repository.js"
 import {
     countPendingReportsFor,
     countReportsByStatus,
     createReport,
-    findActiveAdminEmails,
     findAndCountReports,
     findBlogsForReports,
     findReportByPk,
@@ -24,19 +22,19 @@ const REASON_LABELS = {
     other: "Other",
 }
 
-// Checks the target exists and isn't the reporter's own; returns a short
-// description for the admin email.
-const describeTarget = async (reporterId, targetType, targetId) => {
+// Checks the target exists and isn't the reporter's own; returns the blog
+// (for auto-hide) when the target is one.
+const checkTarget = async (reporterId, targetType, targetId) => {
     if (targetType === "blog") {
         const blog = await findBlogByPk(targetId)
         if (!blog || blog.status !== "published") throw new ApiError(404, "Blog not found")
         if (blog.author === reporterId) throw new ApiError(400, "You can't report your own blog")
-        return { blog, label: `blog "${blog.title}"` }
+        return blog
     }
     const user = await findUserByPk(targetId)
     if (!user) throw new ApiError(404, "User not found")
     if (user.id === reporterId) throw new ApiError(400, "You can't report yourself")
-    return { label: `user ${user.fullName} (@${user.username})` }
+    return null
 }
 
 // Admin "auto-hide after N reports": archive a published blog once it has
@@ -53,24 +51,8 @@ const autoHideIfNeeded = async (blog) => {
     return true
 }
 
-// Admin "email on new report". Never throws.
-const notifyAdmins = async (reporter, label, reason, details, hidden) => {
-    try {
-        if (!(await getSettings()).notifications.emailOnNewReport) return
-        const admins = await findActiveAdminEmails()
-        await sendAdminNotice(admins, `New report: ${REASON_LABELS[reason]}`, [
-            `${reporter.fullName} (@${reporter.username}) reported ${label}.`,
-            `Reason: ${REASON_LABELS[reason]}${details ? ` — ${details}` : ""}`,
-            hidden ? "The blog reached the auto-hide limit and has been archived." : "",
-            "Review it in the admin panel under Reports.",
-        ].filter(Boolean))
-    } catch (error) {
-        console.error("Report notice failed:", error.message)
-    }
-}
-
 const submitReport = async (reporter, { targetType, targetId, reason, details }) => {
-    const { blog, label } = await describeTarget(reporter.id, targetType, targetId)
+    const blog = await checkTarget(reporter.id, targetType, targetId)
 
     let report
     try {
@@ -82,10 +64,7 @@ const submitReport = async (reporter, { targetType, targetId, reason, details })
         throw error
     }
 
-    const hidden = blog ? await autoHideIfNeeded(blog) : false
-
-    // Not awaited: the reader shouldn't wait on email.
-    notifyAdmins(reporter, label, reason, details, hidden)
+    if (blog) await autoHideIfNeeded(blog)
 
     return { id: report.id }
 }

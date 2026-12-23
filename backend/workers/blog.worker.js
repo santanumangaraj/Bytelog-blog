@@ -113,11 +113,13 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
                     })
                 );
 
+                const finalStatus = status ?? "published";
                 await updateBlog(blog, {
                     coverImageUrl: fileUrl,
                     coverImageKey: optimizedKey,
-                    status: status ?? "published",
-                    publishedAt: new Date(),
+                    status: finalStatus,
+                    // drafts and posts waiting for review have no publish date yet
+                    publishedAt: finalStatus === "published" ? new Date() : null,
                 });
 
                 await fs.promises.unlink(resolvedTempPath);

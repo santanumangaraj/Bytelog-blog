@@ -11,6 +11,7 @@ import {
   faBan,
   faCircleCheck,
   faTrashCan,
+  faStar,
 } from "@fortawesome/free-solid-svg-icons";
 import { api, errorMessage, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
@@ -126,6 +127,17 @@ const AdminUsers = () => {
       api.updateAdminUserStatus(statusTarget.id, statusTarget.status === "active" ? "suspended" : "active"),
     );
 
+  const [quickError, setQuickError] = useState("");
+  const toggleTrust = async (row) => {
+    setQuickError("");
+    try {
+      await api.updateAdminUserTrust(row.id, !row.trustedAuthor);
+      load(true);
+    } catch (err) {
+      setQuickError(errorMessage(err));
+    }
+  };
+
   const confirmDelete = () =>
     deleteTarget && runAction(setDeleting, () => api.deleteAdminUser(deleteTarget.id));
 
@@ -149,7 +161,17 @@ const AdminUsers = () => {
       ),
     },
     { key: "email", label: "Email", className: "text-base-content/70" },
-    { key: "role", label: "Role", render: (row) => <AdminStatusBadge status={row.role} /> },
+    {
+      key: "role",
+      label: "Role",
+      render: (row) => (
+        <span className="inline-flex items-center gap-1">
+          <AdminStatusBadge status={row.role} />
+          {row.role !== "ADMIN" && row.trustedAuthor && <AdminStatusBadge status="trusted" />}
+          {row.emailVerified === false && <AdminStatusBadge status="unverified" />}
+        </span>
+      ),
+    },
     { key: "blogsCount", label: "Blogs", align: "right" },
     { key: "status", label: "Status", render: (row) => <AdminStatusBadge status={row.status} /> },
     { key: "joinedAt", label: "Joined", render: (row) => new Date(row.joinedAt).toLocaleDateString() },
@@ -164,6 +186,9 @@ const AdminUsers = () => {
             { label: "View Profile", icon: faEye, onClick: () => setViewTarget(row) },
             { label: "View Blogs", icon: faFileLines, onClick: () => navigate(`/admin/blogs?author=${encodeURIComponent(row.name)}`) },
             { label: "Change Role", icon: faUserGear, onClick: () => openRoleModal(row) },
+            ...(row.role !== "ADMIN"
+              ? [{ label: row.trustedAuthor ? "Remove trust" : "Trust author", icon: faStar, onClick: () => toggleTrust(row) }]
+              : []),
             {
               label: row.status === "active" ? "Suspend" : "Reactivate",
               icon: row.status === "active" ? faBan : faCircleCheck,
@@ -215,6 +240,8 @@ const AdminUsers = () => {
           <AdminSelect label="Status" value={filters.status} onChange={(status) => setFilter({ status })} options={STATUS_OPTIONS} className="sm:w-40" />
           <AdminRefreshButton onClick={() => load(true)} loading={refreshing} />
         </AdminFilters>
+
+        {quickError && <p className="mt-3 text-sm text-error">{quickError}</p>}
 
         <AdminTable columns={columns} data={result.rows} loading={loading} rowKey="id" emptyMessage="No users match these filters." />
 

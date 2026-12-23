@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCircleCheck, faGear, faShieldHalved, faGavel, faBell } from "@fortawesome/free-solid-svg-icons";
+import { faCircleCheck, faGear, faShieldHalved, faGavel } from "@fortawesome/free-solid-svg-icons";
 import { api, errorMessage, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
 import AdminEmptyState from "../components/AdminEmptyState.jsx";
@@ -66,8 +66,6 @@ const AdminSettings = () => {
   const [savedGeneral, flashGeneral] = useSavedFlash();
   const [savedSecurity, flashSecurity] = useSavedFlash();
   const [savedModeration, flashModeration] = useSavedFlash();
-  const [savedNotifications, flashNotifications] = useSavedFlash();
-
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
@@ -106,7 +104,7 @@ const AdminSettings = () => {
       <div>
         <AdminPageHeader title="Settings" subtitle="Configure ByteLog platform behavior" />
         <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {Array.from({ length: 4 }).map((_, i) => (
+          {Array.from({ length: 3 }).map((_, i) => (
             <AdminCardSkeleton key={i} className="h-64" />
           ))}
         </div>
@@ -173,6 +171,12 @@ const AdminSettings = () => {
           saved={savedSecurity}
           error={errors.security}
         >
+          <Field label="Require email verification" hint="Readers must confirm their email before they can publish.">
+            <Toggle
+              checked={settings.security.requireEmailVerification}
+              onChange={(v) => patch("security", { requireEmailVerification: v })}
+            />
+          </Field>
           <Field label="Session timeout (minutes)" hint="Signed out after this long without visiting. 10080 = 7 days.">
             <input
               type="number"
@@ -198,12 +202,24 @@ const AdminSettings = () => {
         <SettingsSection
           icon={faGavel}
           title="Moderation"
-          description="What happens when readers report content."
+          description="Review of new authors and reported content."
           onSave={() => save("moderation", flashModeration)}
           saving={savingSection === "moderation"}
           saved={savedModeration}
           error={errors.moderation}
         >
+          <Field label="Approve posts from new authors" hint="Posts from authors who aren't trusted wait in review until you approve them.">
+            <Toggle
+              checked={settings.moderation.requireApprovalForNewAuthors}
+              onChange={(v) => patch("moderation", { requireApprovalForNewAuthors: v })}
+            />
+          </Field>
+          <Field label="Trust author after first approval" hint="Once you approve a post, that author publishes straight away from then on.">
+            <Toggle
+              checked={settings.moderation.autoTrustAfterApproval}
+              onChange={(v) => patch("moderation", { autoTrustAfterApproval: v })}
+            />
+          </Field>
           <Field label="Auto-hide after N reports" hint="A blog with this many open reports is archived until you review it. 0 = off.">
             <input
               type="number"
@@ -216,29 +232,6 @@ const AdminSettings = () => {
           </Field>
         </SettingsSection>
 
-        <SettingsSection
-          icon={faBell}
-          title="Notifications"
-          description="Admin alerting preferences."
-          onSave={() => save("notifications", flashNotifications)}
-          saving={savingSection === "notifications"}
-          saved={savedNotifications}
-          error={errors.notifications}
-        >
-          <Field label="Email on new report" hint="Sent to every active admin.">
-
-            <Toggle
-              checked={settings.notifications.emailOnNewReport}
-              onChange={(v) => patch("notifications", { emailOnNewReport: v })}
-            />
-          </Field>
-          <Field label="Email on new user" hint="Sent to every active admin.">
-            <Toggle
-              checked={settings.notifications.emailOnNewUser}
-              onChange={(v) => patch("notifications", { emailOnNewUser: v })}
-            />
-          </Field>
-        </SettingsSection>
       </div>
     </div>
   );

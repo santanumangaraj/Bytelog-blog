@@ -97,7 +97,7 @@ const Register=()=>{
                 {success &&
                 <div className="toast toast-top toast-start">
                     <div className="alert alert-info">
-                        <span>Succssfully Register!!</span>
+                        <span>Account created. Check your email for a link to verify it.</span>
                     </div>
                     <div className="alert alert-success">
                         <span>Redirecting to Login page...</span>

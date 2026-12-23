@@ -57,6 +57,8 @@ export const changePassword = (data)=> API.post("/users/change-password",data);
 export const getCurrentUser = ()=> API.get("/users/current-user");
 export const forgotPassword = (data)=> API.post("/users/forgot-password",data);
 export const resetPassword = (data)=> API.post("/users/reset-password",data);
+export const verifyEmail = (data)=> API.post("/users/verify-email",data);
+export const resendVerification = ()=> API.post("/users/resend-verification");
 
 //blog route
 export const createBlog = (formData)=> API.post("/blogs/upload-blog", formData);

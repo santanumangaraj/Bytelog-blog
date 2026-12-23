@@ -28,6 +28,10 @@ const findAllTags = async () => {
     })
 }
 
+const findTagByPk = async (id, options = {}) => {
+    return await Tags.findByPk(id, options)
+}
+
 const findTagsBySlugs = async (slugs) => {
     return await Tags.findAll({
         where: { slug: slugs }
@@ -78,6 +82,7 @@ const findBlogIdsByTagSlug = async (slug) => {
 }
 
 export {
+    findTagByPk,
     findOneTag,
     createTag,
     findAllTags,

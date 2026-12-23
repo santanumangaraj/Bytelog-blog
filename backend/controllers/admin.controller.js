@@ -1,6 +1,7 @@
 import { getAdminBlogsList, getAdminDashboardData, getAdminUsersList, removeShareImage, removeUser, setBlogStatusAsAdmin, setShareImage, setUserRole, setUserStatus, setUserTrust } from "../services/admin.service.js"
 import { getAdminReportsList, setReportStatus } from "../services/report.service.js"
 import { getSettings, updateSettingsSection } from "../services/settings.service.js"
+import { addTags, deleteTag, getAllTags, renameTag } from "../services/tags.service.js"
 import { ApiResponse } from "../utils/ApiResponse.js"
 import { asyncHandler } from "../utils/asyncHandler.js"
 
@@ -80,6 +81,27 @@ const saveSettingsSection = asyncHandler(async(req,res)=>{
     return res.status(200).json(new ApiResponse(200,data,"Settings saved"))
 })
 
+const fetchedAdminTags = asyncHandler(async(req,res)=>{
+    const data = await getAllTags()
+    return res.status(200).json(new ApiResponse(200,data,"Tags loaded"))
+})
+
+const createTags = asyncHandler(async(req,res)=>{
+    const data = await addTags(req.body.names)
+    const n = data.created.length
+    return res.status(201).json(new ApiResponse(201,data,n ? `Added ${n} tag${n === 1 ? "" : "s"}` : "Those tags already exist"))
+})
+
+const updateTag = asyncHandler(async(req,res)=>{
+    const data = await renameTag(req.params, req.body)
+    return res.status(200).json(new ApiResponse(200,data,"Tag renamed"))
+})
+
+const removeTag = asyncHandler(async(req,res)=>{
+    const data = await deleteTag(req.params, req.query)
+    return res.status(200).json(new ApiResponse(200,data,"Tag deleted"))
+})
+
 const uploadShareImage = asyncHandler(async(req,res)=>{
     const data = await setShareImage(req.file)
     return res.status(200).json(new ApiResponse(200,data,"Share image updated"))
@@ -91,6 +113,10 @@ const deleteShareImage = asyncHandler(async(req,res)=>{
 })
 
 export {
+    fetchedAdminTags,
+    createTags,
+    updateTag,
+    removeTag,
     uploadShareImage,
     deleteShareImage,
     fetchedAdminReports,

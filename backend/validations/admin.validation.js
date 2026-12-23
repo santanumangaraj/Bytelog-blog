@@ -86,7 +86,27 @@ const setUserTrustSchema = Joi.object({
     trusted: Joi.boolean().required(),
 })
 
+const tagName = Joi.string().trim().min(2).max(30)
+
+const addTagsSchema = Joi.object({
+    names: Joi.array().items(tagName.required()).min(1).max(60).required(),
+})
+
+const renameTagSchema = Joi.object({ name: tagName.required() })
+
+const tagIdParamSchema = Joi.object({
+    tagId: Joi.number().integer().positive().required(),
+})
+
+const deleteTagQuerySchema = Joi.object({
+    moveTo: Joi.number().integer().positive().optional(),
+})
+
 export {
+    addTagsSchema,
+    renameTagSchema,
+    tagIdParamSchema,
+    deleteTagQuerySchema,
     setUserTrustSchema,
     getAdminBlogsSchema,
     getAdminUsersSchema,

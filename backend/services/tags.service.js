@@ -1,5 +1,7 @@
 import { ApiError } from "../utils/ApiError.js"
-import { findAllTags, findTagsBySlugs } from "../repository/tags.repository.js"
+import db from "../models/index.js"
+import { createTag, findAllTags, findOneTag, findTagByPk, findTagsBySlugs } from "../repository/tags.repository.js"
+import { createUniqueTagSlug } from "../utils/slug.utils.js"
 import { cacheAside } from "../cache/cacheAside.js"
 import { cacheKey } from "../cache/cacheKey.js"
 import { deleteCache } from "./redisCache.js"
@@ -70,7 +72,72 @@ const getAllTags = async () => {
     })
 }
 
+// ---- Admin tag management ----
+
+const clearTagCaches = async () => {
+    await deleteCache(cacheKey.getAllTags())
+    await deleteCache("cache:blogs:*")
+}
+
+// Adds every name that doesn't exist yet (MySQL compares names without
+// case, so "react" and "React" count as the same tag).
+const addTags = async (names) => {
+    const created = []
+    const skipped = []
+    const seen = new Set()
+    for (const raw of names) {
+        const name = raw.trim()
+        if (seen.has(name.toLowerCase())) continue
+        seen.add(name.toLowerCase())
+        if (await findOneTag({ name })) {
+            skipped.push(name)
+            continue
+        }
+        const tag = await createTag({ name, slug: await createUniqueTagSlug(name) })
+        created.push(tag)
+    }
+    if (created.length) await clearTagCaches()
+    return { created, skipped }
+}
+
+// Only the name changes; the slug (and so every /blogs?tag= link) stays.
+const renameTag = async ({ tagId }, { name }) => {
+    const tag = await findTagByPk(tagId)
+    if (!tag) throw new ApiError(404, "Tag not found")
+    const clean = name.trim()
+    const other = await findOneTag({ name: clean })
+    if (other && other.id !== tag.id) throw new ApiError(409, "A tag with that name already exists")
+    await tag.update({ name: clean })
+    await clearTagCaches()
+    return tag
+}
+
+// Removes a tag from every post, optionally giving those posts another tag first.
+const deleteTag = async ({ tagId }, { moveTo } = {}) => {
+    const tag = await findTagByPk(tagId, { include: [{ association: "blogs", attributes: ["id"], through: { attributes: [] } }] })
+    if (!tag) throw new ApiError(404, "Tag not found")
+
+    let target = null
+    if (moveTo) {
+        if (Number(moveTo) === tag.id) throw new ApiError(400, "Choose a different tag to move posts to")
+        target = await findTagByPk(moveTo)
+        if (!target) throw new ApiError(404, "The tag to move posts to doesn't exist")
+    }
+
+    const moved = tag.blogs.length
+    await db.sequelize.transaction(async (transaction) => {
+        if (target && moved) await target.addBlogs(tag.blogs, { transaction })
+        await tag.setBlogs([], { transaction })
+        await tag.destroy({ transaction })
+    })
+    await clearTagCaches()
+    return { id: tag.id, postsAffected: moved, movedTo: target ? target.name : null }
+}
+
 export {
+    addTags,
+    renameTag,
+    deleteTag,
     normalizeTagSlugs,
     attachTagsToBlog,
     getAllTags

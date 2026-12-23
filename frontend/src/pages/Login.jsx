@@ -62,7 +62,7 @@ const Login=()=>{
     return(
         <div className="flex flex-col justify-center items-center">
             <div className="text-center flex flex-col gap-2 my-10">
-                <img src="/ByteLog.svg" className="h-16 sm:h-20 md:h-24 mx-auto" alt="bytelog"/>
+                <img src="/ByteLog.webp" className="h-16 sm:h-20 md:h-24 mx-auto" alt="bytelog"/>
                 <h3 className="text-2xl sm:text-3xl font-semibold">Sign in</h3>
                 <p className="text-sm sm:text-base">or <a onClick={()=>navigate("/register")} className="text-cyan-500 cursor-pointer hover:underline">Create an account</a></p>
             </div>

@@ -2,16 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   faFileLines,
-  faCircleCheck,
   faPenToSquare,
-  faBoxArchive,
   faEye,
   faTrashCan,
   faArrowRightArrowLeft,
+  faCheck,
+  faXmark,
 } from "@fortawesome/free-solid-svg-icons";
-import { api, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
+import { api, errorMessage, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
-import AdminStatCard from "../components/AdminStatCard.jsx";
+import AdminTabs from "../components/AdminTabs.jsx";
 import AdminTable from "../components/AdminTable.jsx";
 import AdminStatusBadge from "../components/AdminStatusBadge.jsx";
 import AdminActionMenu from "../components/AdminActionMenu.jsx";
@@ -25,6 +25,7 @@ import { CYAN, PINK } from "../../components/blog/blogUi.jsx";
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
   { value: "published", label: "Published" },
+  { value: "pending", label: "In review" },
   { value: "draft", label: "Draft" },
   { value: "archived", label: "Archived" },
 ];
@@ -84,13 +85,24 @@ const AdminBlogs = () => {
 
   const setFilter = (patch) => setFilters((prev) => ({ ...prev, ...patch, page: patch.page ?? 1 }));
 
+  // Shown inside whichever modal's action failed; cleared when it closes.
+  const [actionError, setActionError] = useState("");
+  const closeModals = () => {
+    setDeleteTarget(null);
+    setStatusTarget(null);
+    setActionError("");
+  };
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    setActionError("");
     try {
       await api.deleteAdminBlog(deleteTarget.id);
-      setDeleteTarget(null);
+      closeModals();
       load(true);
+    } catch (err) {
+      setActionError(errorMessage(err));
     } finally {
       setDeleting(false);
     }
@@ -98,18 +110,33 @@ const AdminBlogs = () => {
 
   const openStatusModal = (row) => {
     setStatusTarget(row);
-    setNextStatus(row.status);
+    setNextStatus(row.status === "pending" ? "published" : row.status);
   };
 
   const confirmStatusChange = async () => {
     if (!statusTarget) return;
     setStatusSaving(true);
+    setActionError("");
     try {
       await api.updateAdminBlogStatus(statusTarget.id, nextStatus);
-      setStatusTarget(null);
+      closeModals();
       load(true);
+    } catch (err) {
+      setActionError(errorMessage(err));
     } finally {
       setStatusSaving(false);
+    }
+  };
+
+  // One-click approve / send back; errors show under the filters.
+  const [quickError, setQuickError] = useState("");
+  const quickStatus = async (row, status) => {
+    setQuickError("");
+    try {
+      await api.updateAdminBlogStatus(row.id, status);
+      load(true);
+    } catch (err) {
+      setQuickError(errorMessage(err));
     }
   };
 
@@ -131,7 +158,7 @@ const AdminBlogs = () => {
     {
       key: "title",
       label: "Title",
-      render: (row) => <p className="max-w-[240px] truncate font-medium text-base-content">{row.title}</p>,
+      render: (row) => <p className="max-w-[280px] truncate font-semibold text-base-content">{row.title}</p>,
     },
     { key: "author", label: "Author" },
     { key: "status", label: "Status", render: (row) => <AdminStatusBadge status={row.status} /> },
@@ -142,18 +169,44 @@ const AdminBlogs = () => {
       key: "actions",
       label: "",
       align: "right",
-      width: "w-12",
       render: (row) => (
+        <div className="flex items-center justify-end gap-2">
+          {row.status === "pending" && (
+            <>
+              <button type="button" onClick={() => quickStatus(row, "draft")} className="btn btn-xs h-8 rounded-full border-base-300 bg-base-100 px-3">
+                Send back
+              </button>
+              <button type="button" onClick={() => quickStatus(row, "published")} className="btn btn-xs h-8 rounded-full border-0 bg-[#55DDE0] px-3 font-semibold text-[#062D2E] hover:bg-[#3fcfd2]">
+                Approve
+              </button>
+            </>
+          )}
         <AdminActionMenu
           actions={[
+            ...(row.status === "pending"
+              ? [
+                  { label: "Approve", icon: faCheck, onClick: () => quickStatus(row, "published") },
+                  { label: "Send back to draft", icon: faXmark, onClick: () => quickStatus(row, "draft") },
+                ]
+              : []),
             { label: "View", icon: faEye, onClick: () => navigate(`/blog/${row.slug}`) },
             { label: "Edit", icon: faPenToSquare, onClick: () => navigate(`/blog/${row.slug}/edit`) },
             { label: "Change Status", icon: faArrowRightArrowLeft, onClick: () => openStatusModal(row) },
             { label: "Delete", icon: faTrashCan, danger: true, onClick: () => setDeleteTarget(row) },
           ]}
         />
+        </div>
       ),
     },
+  ];
+
+  const st = result.stats;
+  const statusTabs = [
+    { value: "all", label: "All", count: st.total },
+    { value: "pending", label: "In review", count: st.pending },
+    { value: "published", label: "Published", count: st.published },
+    { value: "draft", label: "Drafts", count: st.draft },
+    { value: "archived", label: "Archived", count: st.archived },
   ];
 
   const authorOptions = [
@@ -177,17 +230,21 @@ const AdminBlogs = () => {
   }
 
   return (
-    <div>
-      <AdminPageHeader title="Blog Management" subtitle="Manage all blogs published on ByteLog" />
+    <div className="flex flex-col gap-6">
+      <AdminPageHeader
+        label="Content"
+        title="Blogs"
+        subtitle="Every post on ByteLog. New authors' posts wait here for review."
+        actions={
+          <button type="button" onClick={() => navigate("/admin/write")} className="btn rounded-full border-0 bg-gradient-to-br from-[#55DDE0] to-[#FF2DAA] px-6 font-semibold text-white">
+            + Write a post
+          </button>
+        }
+      />
 
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <AdminStatCard icon={faFileLines} label="Total" value={result.stats.total ?? 0} accent="#94A3B8" loading={loading} />
-        <AdminStatCard icon={faCircleCheck} label="Published" value={result.stats.published ?? 0} accent="#4ADE80" loading={loading} />
-        <AdminStatCard icon={faPenToSquare} label="Draft" value={result.stats.draft ?? 0} accent="#F5B942" loading={loading} />
-        <AdminStatCard icon={faBoxArchive} label="Archived" value={result.stats.archived ?? 0} accent="#94A3B8" loading={loading} />
-      </div>
+      <AdminTabs label="Status" tabs={statusTabs} value={filters.status} onChange={(status) => setFilter({ status })} />
 
-      <div className="mt-6">
+      <div>
         <AdminFilters>
           <AdminSearch
             value={filters.query}
@@ -195,11 +252,12 @@ const AdminBlogs = () => {
             placeholder="Search by title or author..."
             className="sm:w-72"
           />
-          <AdminSelect label="Status" value={filters.status} onChange={(status) => setFilter({ status })} options={STATUS_OPTIONS} className="sm:w-40" />
           <AdminSelect label="Author" value={filters.author} onChange={(author) => setFilter({ author })} options={authorOptions} className="sm:w-44" />
           <AdminSelect label="Sort" value={filters.sort} onChange={(sort) => setFilter({ sort })} options={SORT_OPTIONS} className="sm:w-40" />
           <AdminRefreshButton onClick={() => load(true)} loading={refreshing} />
         </AdminFilters>
+
+        {quickError && <p className="mt-3 text-sm text-error">{quickError}</p>}
 
         <AdminTable
           columns={columns}
@@ -225,9 +283,11 @@ const AdminBlogs = () => {
         confirmLabel="Delete"
         variant="danger"
         loading={deleting}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={closeModals}
         onConfirm={confirmDelete}
-      />
+      >
+        {actionError && <p className="text-sm text-error">{actionError}</p>}
+      </AdminConfirmModal>
 
       <AdminConfirmModal
         open={Boolean(statusTarget)}
@@ -236,15 +296,16 @@ const AdminBlogs = () => {
         confirmLabel="Save"
         variant="default"
         loading={statusSaving}
-        onCancel={() => setStatusTarget(null)}
+        onCancel={closeModals}
         onConfirm={confirmStatusChange}
       >
+        {actionError && <p className="mb-2 text-sm text-error">{actionError}</p>}
         <select
           value={nextStatus}
           onChange={(e) => setNextStatus(e.target.value)}
           className="select select-sm select-bordered w-full rounded-xl"
         >
-          {STATUS_OPTIONS.filter((o) => o.value !== "all").map((o) => (
+          {STATUS_OPTIONS.filter((o) => o.value !== "all" && o.value !== "pending").map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>

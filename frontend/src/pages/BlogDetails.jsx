@@ -289,6 +289,8 @@ const BlogDetails = () => {
                   onToggleLike={onToggleLike}
                   title={blog.title}
                   viewCount={viewCount}
+                  blogId={blog.status === "published" ? blog.id : null}
+                  authorId={blog.author}
                 />
 
                 {isOwner && (

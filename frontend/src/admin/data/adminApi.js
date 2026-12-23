@@ -9,11 +9,8 @@
    documented right where it'll be implemented, instead of only in
    MISSING.md.
 
-   getAdminBlogs / getAdminUsers are wired below — see the comment on each
-   for the exact backend route/contract they expect. Every other function
-   still returns null until its backend route exists; every admin page
-   already handles that by showing its empty/error state rather than
-   fabricated data.
+   Every function here calls a real backend route (see the comment on
+   each).
 --------------------------------------------------------------------------- */
 import API from "../../routes/api.js";
 
@@ -31,11 +28,10 @@ const stripUnfiltered = (params = {}) => {
 
 /* ---------------- dashboard ---------------- */
 
+// GET /api/v2/admin/dashboard?growthRange=7d|30d|90d
 // -> { stats, userGrowth, publishingActivity, statusDistribution, recentBlogs, recentUsers }
-export const getAdminDashboard = async (/* { growthRange } */) => null;
-
-// -> [{ label, date, users }]
-export const getAdminUserGrowth = async (/* range */) => null;
+export const getAdminDashboard = async ({ growthRange } = {}) =>
+  (await API.get("/admin/dashboard", { params: { growthRange } })).data.data;
 
 /* ---------------- blogs ---------------- */
 
@@ -57,8 +53,13 @@ export const getAdminUserGrowth = async (/* range */) => null;
 export const getAdminBlogs = async (params = {}) =>
   (await API.get("/admin/blogs", { params: stripUnfiltered(params) })).data.data;
 
-export const updateAdminBlogStatus = async (/* id, status */) => null;
-export const deleteAdminBlog = async (/* id */) => null;
+// Admin can change any blog's status (the public route is author-only).
+export const updateAdminBlogStatus = async (id, status) =>
+  (await API.patch(`/admin/blogs/${id}/status`, { status })).data.data;
+
+// The public delete route already lets an admin delete any blog.
+export const deleteAdminBlog = async (id) =>
+  (await API.delete(`/blogs/delete-blog/${id}`)).data.data;
 
 /* ---------------- users ---------------- */
 
@@ -81,23 +82,52 @@ export const deleteAdminBlog = async (/* id */) => null;
 export const getAdminUsers = async (params = {}) =>
   (await API.get("/admin/users", { params: stripUnfiltered(params) })).data.data;
 
-export const updateAdminUserRole = async (/* id, role */) => null;
-export const updateAdminUserStatus = async (/* id, status */) => null;
-export const deleteAdminUser = async (/* id */) => null;
+// Role/status/delete refuse the admin's own account (400), so the last
+// admin can't lock everyone out.
+export const updateAdminUserRole = async (id, role) =>
+  (await API.patch(`/admin/users/${id}/role`, { role })).data.data;
+
+export const updateAdminUserStatus = async (id, status) =>
+  (await API.patch(`/admin/users/${id}/status`, { status })).data.data;
+
+// Trusted authors skip review when approval for new authors is on.
+export const updateAdminUserTrust = async (id, trusted) =>
+  (await API.patch(`/admin/users/${id}/trust`, { trusted })).data.data;
+
+// Also deletes their blogs, likes and stored images.
+export const deleteAdminUser = async (id) =>
+  (await API.delete(`/admin/users/${id}`)).data.data;
 
 /* ---------------- reports ---------------- */
 
-// -> { rows, pagination, counts }
-export const getAdminReports = async (/* { page, limit, status } */) => null;
+// GET /api/v2/admin/reports?page&limit&status -> { rows, pagination, counts }
+export const getAdminReports = async (params = {}) =>
+  (await API.get("/admin/reports", { params: stripUnfiltered(params) })).data.data;
 
-export const updateAdminReportStatus = async (/* id, status */) => null;
+// status: "pending" | "resolved" | "dismissed"
+export const updateAdminReportStatus = async (id, status) =>
+  (await API.patch(`/admin/reports/${id}/status`, { status })).data.data;
 
 /* ---------------- settings / profile ---------------- */
 
-// -> { general, security, moderation, notifications }
-export const getAdminSettings = async () => null;
+// GET /api/v2/admin/settings -> { general, security, moderation, notifications }
+// Default link-preview picture (SEO & sharing card).
+export const uploadShareImage = async (file) => {
+  const data = new FormData();
+  data.append("image", file);
+  return (await API.post("/admin/settings/seo/share-image", data)).data.data;
+};
 
-export const updateAdminSettings = async (/* section, values */) => null;
+export const deleteShareImage = async () =>
+  (await API.delete("/admin/settings/seo/share-image")).data.data;
 
-// -> { id, fullName, username, email, role, status, avatarUrl, joinedAt }
-export const getAdminProfile = async () => null;
+export const getAdminSettings = async () => (await API.get("/admin/settings")).data.data;
+
+// PATCH /api/v2/admin/settings/:section, one section per save button.
+export const updateAdminSettings = async (section, values) =>
+  (await API.patch(`/admin/settings/${section}`, values)).data.data;
+
+// The logged-in admin, from the normal current-user route.
+// -> { id, fullName, username, email, role, status, avatarImageUrl, createdAt }
+export const getAdminProfile = async () =>
+  (await API.get("/users/current-user")).data.data;

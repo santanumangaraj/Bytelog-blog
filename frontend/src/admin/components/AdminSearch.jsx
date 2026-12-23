@@ -21,7 +21,7 @@ const AdminSearch = ({ value = "", onChange, placeholder = "Search...", delay = 
     <label className={`relative min-w-0 ${className}`}>
       <FontAwesomeIcon
         icon={faMagnifyingGlass}
-        className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-xs text-base-content/40"
+        className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-xs text-base-content/40"
       />
       <input
         type="search"
@@ -29,7 +29,7 @@ const AdminSearch = ({ value = "", onChange, placeholder = "Search...", delay = 
         onChange={(e) => setInner(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="input input-sm input-bordered h-10 w-full rounded-xl bg-base-100 pr-9 pl-9 text-sm"
+        className="input input-sm input-bordered h-11 w-full rounded-full bg-base-100 pr-10 pl-10 text-sm"
       />
       {inner && (
         <button

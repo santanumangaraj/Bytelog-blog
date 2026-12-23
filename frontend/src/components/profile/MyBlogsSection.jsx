@@ -36,6 +36,10 @@ const MyBlogsSection = ({
     () => blogs?.filter((blog) => blog?.status === "draft") || [],
     [blogs]
   );
+  const pendingBlogs = useMemo(
+    () => blogs?.filter((blog) => blog?.status === "pending") || [],
+    [blogs]
+  );
   const archivedBlogs = useMemo(
     () => blogs?.filter((blog) => blog?.status === "archived") || [],
     [blogs]
@@ -45,9 +49,10 @@ const MyBlogsSection = ({
     if (filter === "published") return publishedBlogs;
     if (filter === "draft") return draftBlogs;
     if (filter === "archived") return archivedBlogs;
+    if (filter === "pending") return pendingBlogs;
 
     return blogs || [];
-  }, [filter, blogs, publishedBlogs, draftBlogs,archivedBlogs]);
+  }, [filter, blogs, publishedBlogs, draftBlogs, archivedBlogs, pendingBlogs]);
 
   const FilterButton = ({ value, children, count }) => (
     <button
@@ -157,6 +162,12 @@ const MyBlogsSection = ({
           Published
         </FilterButton>
 
+        {pendingBlogs.length > 0 && (
+          <FilterButton value="pending" count={pendingBlogs.length}>
+            In review
+          </FilterButton>
+        )}
+
         <FilterButton value="draft" count={draftBlogs.length}>
           Drafts
         </FilterButton>
@@ -260,13 +271,32 @@ const MyBlogsSection = ({
               Archived
             </h3>
             <p className="mt-1 text-sm text-base-content/50">
-              Articles you're still working on
+              Articles hidden from readers
             </p>
           </div>
 
           <BlogGrid
             blogs={filteredBlogs}
-            emptyTitle="You don't have any drafts."
+            emptyTitle="You don't have any archived articles."
+          />
+        </section>
+      )}
+
+      {/* IN REVIEW FILTER */}
+      {filter === "pending" && (
+        <section>
+          <div className="mb-5">
+            <h3 className="font-barlow text-xl font-bold text-base-content">
+              In review
+            </h3>
+            <p className="mt-1 text-sm text-base-content/50">
+              Articles waiting for an admin to approve them
+            </p>
+          </div>
+
+          <BlogGrid
+            blogs={filteredBlogs}
+            emptyTitle="Nothing is waiting for review."
           />
         </section>
       )}

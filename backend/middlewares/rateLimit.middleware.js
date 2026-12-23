@@ -70,7 +70,15 @@ const uploadRateLimiter = buildLimiter({
     keyPrefix: "rl:upload:",
 });
 
+const reportRateLimiter = buildLimiter({
+    windowMs: 60 * 60 * 1000,
+    max: 10,
+    message: "Too many reports. Please try again later.",
+    keyPrefix: "rl:report:",
+});
+
 export {
+    reportRateLimiter,
     loginRateLimiter,
     registerRateLimiter,
     refreshRateLimiter,

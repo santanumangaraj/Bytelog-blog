@@ -87,7 +87,10 @@ import likeRouter from "./routes/like.route.js"
 import tagRouter from "./routes/tags.route.js"
 import adminRouter from "./routes/admin.route.js"
 import mediaRouter from "./routes/media.route.js"
+import reportRouter from "./routes/report.route.js"
+import settingsRouter from "./routes/settings.route.js"
 import { errorHandler } from "./middlewares/error.middleware.js";
+import { maintenanceGuard } from "./middlewares/maintenance.middleware.js";
 
 app.get("/health", async (req, res) => {
     try {
@@ -100,12 +103,15 @@ app.get("/health", async (req, res) => {
         return res.status(503).json({ status: "error", message: error.message });
     }
 })
+app.use("/api/v2", maintenanceGuard)
 app.use("/api/v2/users",userRouter)
 app.use("/api/v2/blogs",blogRouter)
 app.use("/api/v2/likes",likeRouter)
 app.use("/api/v2/tags",tagRouter)
 app.use("/api/v2/admin",adminRouter)
 app.use("/api/v2/media",mediaRouter)
+app.use("/api/v2/reports",reportRouter)
+app.use("/api/v2/settings",settingsRouter)
 // app.use("/api-docs",swaggerUi.serve, swaggerUi.setup(swaggerDocument))
 
 

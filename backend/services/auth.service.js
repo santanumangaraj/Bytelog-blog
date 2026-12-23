@@ -2,16 +2,34 @@ import { ApiError } from "../utils/ApiError.js"
 import bcrypt from "bcrypt"
 import crypto from "crypto"
 import jwt from "jsonwebtoken"
-import { createUser, findByEmailOrUsername, findByIdentifier, findByPkWithAllFields, findByResetToken, findUserByPk, updateUser } from "../repository/auth.repository.js";
+import { createUser, findByEmailOrUsername, findByIdentifier, findByPkWithAllFields, findByResetToken, findByVerifyToken, findOtherUserWith, findUserByPk, updateUser } from "../repository/auth.repository.js";
 import generateAccessAndRefreshTokens from "../utils/generateAccessAndRefreshTokens.js"
-import { sendPasswordResetEmail } from "../utils/mailer.utils.js"
-import path from "path"
-import { PutObjectCommand } from "@aws-sdk/client-s3"
-import s3, { bucketName, buildPublicUrl } from "../config/s3.js"
+import { sendPasswordResetEmail, sendVerificationEmail } from "../utils/mailer.utils.js"
+import { getSettings } from "./settings.service.js"
+import { deleteFromStorage, uploadToStorage } from "../utils/storage.utils.js"
+import { deleteCache } from "./redisCache.js"
 
-const MAX_FAILED_ATTEMPTS = Number(process.env.LOGIN_MAX_FAILED_ATTEMPTS) || 5;
 const LOCK_DURATION_MS = Number(process.env.LOGIN_LOCK_DURATION_MS) || 15 * 60 * 1000;
 const PASSWORD_RESET_EXPIRY_MS = Number(process.env.PASSWORD_RESET_EXPIRY_MS) || 30 * 60 * 1000;
+
+const EMAIL_VERIFY_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
+const hashToken = (raw) => crypto.createHash("sha256").update(raw).digest("hex")
+
+// Stores a fresh verify token (hashed, like reset tokens) and emails the link.
+// The email isn't awaited and never throws: a mail problem must not fail
+// sign-up; the user can ask for a new link from their profile.
+const startEmailVerification = async (user) => {
+    const rawToken = crypto.randomBytes(32).toString("hex")
+    await updateUser(user, {
+        emailVerifyToken: hashToken(rawToken),
+        emailVerifyExpires: new Date(Date.now() + EMAIL_VERIFY_EXPIRY_MS),
+    })
+    const verifyUrl = `${process.env.FRONTEND_URL}/verify-email?token=${rawToken}`
+    sendVerificationEmail(user.email, verifyUrl).catch((error) =>
+        console.error("Verification email failed:", error.message)
+    )
+}
 
 const registerUser = async (data) => {
 
@@ -34,16 +52,7 @@ const registerUser = async (data) => {
     }
 
     // Uploaded only now, after every check has passed.
-    const safeExt = path.extname(avatar.originalname).toLowerCase().replace(/[^.a-z0-9]/g, "");
-    const avatarPathKey = `uploads/userAvatars/${Date.now()}-${crypto.randomUUID()}${safeExt}`;
-    await s3.send(new PutObjectCommand({
-        Bucket: bucketName,
-        Key: avatarPathKey,
-        Body: avatar.buffer,
-        ContentType: avatar.mimetype,
-    }));
-
-    const avatarImageUrl = buildPublicUrl(avatarPathKey);
+    const { key: avatarPathKey, url: avatarImageUrl } = await uploadToStorage(avatar, "uploads/userAvatars");
 
     const hashedPassword = await bcrypt.hash(password,10)
     const newUser = await createUser({
@@ -55,9 +64,27 @@ const registerUser = async (data) => {
         password: hashedPassword,
     })
 
-    const createdUser = await findUserByPk(newUser.id)
+    await startEmailVerification(newUser)
 
-    return createdUser;
+    return await findUserByPk(newUser.id);
+}
+
+const verifyUserEmail = async ({ token }) => {
+    const user = await findByVerifyToken(hashToken(token))
+
+    if (!user || !user.emailVerifyExpires || user.emailVerifyExpires < new Date()) {
+        throw new ApiError(400, "This verification link is invalid or has expired")
+    }
+
+    await updateUser(user, { emailVerified: true, emailVerifyToken: null, emailVerifyExpires: null })
+}
+
+const resendEmailVerification = async (userId) => {
+    const user = await findByPkWithAllFields(userId)
+    if (user.emailVerified) {
+        throw new ApiError(400, "Your email is already verified")
+    }
+    await startEmailVerification(user)
 }
 
 const loginUser = async({identifier,password})=>{
@@ -89,7 +116,8 @@ const loginUser = async({identifier,password})=>{
         const attempts = user.failedLoginAttempts + 1
         const updateData = { failedLoginAttempts: attempts }
 
-        if (attempts >= MAX_FAILED_ATTEMPTS) {
+        const { maxLoginAttempts } = (await getSettings()).security
+        if (attempts >= maxLoginAttempts) {
             updateData.lockUntil = new Date(Date.now() + LOCK_DURATION_MS)
             updateData.failedLoginAttempts = 0
         }
@@ -102,14 +130,14 @@ const loginUser = async({identifier,password})=>{
         await updateUser(user, { failedLoginAttempts: 0, lockUntil: null })
     }
 
-    const {accessToken, refreshToken} = await generateAccessAndRefreshTokens(user)
+    const {accessToken, refreshToken, refreshMaxAgeMs} = await generateAccessAndRefreshTokens(user)
 
     await updateUser(user,{refreshToken:refreshToken})
 
     const loggedInUser = await findUserByPk(user.id)
 
 
-    return {loggedInUser,accessToken,refreshToken};
+    return {loggedInUser,accessToken,refreshToken,refreshMaxAgeMs};
 }
 
 const refreshAccessToken = async (incomingRefreshToken) => {
@@ -136,11 +164,11 @@ const refreshAccessToken = async (incomingRefreshToken) => {
         throw new ApiError(401, "Refresh token is expired or has already been used")
     }
 
-    const { accessToken, refreshToken: newRefreshToken } = await generateAccessAndRefreshTokens(user)
+    const { accessToken, refreshToken: newRefreshToken, refreshMaxAgeMs } = await generateAccessAndRefreshTokens(user)
 
     await updateUser(user, { refreshToken: newRefreshToken })
 
-    return { accessToken, refreshToken: newRefreshToken }
+    return { accessToken, refreshToken: newRefreshToken, refreshMaxAgeMs }
 }
 
 const logoutUser = async (userId) => {
@@ -166,11 +194,11 @@ const changeUserPassword = async({currentPassword, newPassword},userId)=>{
 
     // A new refresh token replaces the stored one: every other session's
     // token stops working, and this session keeps going on the new one.
-    const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(user)
+    const { accessToken, refreshToken, refreshMaxAgeMs } = await generateAccessAndRefreshTokens(user)
 
     await updateUser(user,{password:hashedNewPassword, refreshToken})
 
-    return { accessToken, refreshToken };
+    return { accessToken, refreshToken, refreshMaxAgeMs };
 }
 
 const requestPasswordReset = async({email})=>{
@@ -225,12 +253,52 @@ const resetUserPassword = async({token,newPassword})=>{
     })
 }
 
+// Blog pages embed the author's name and photo, so cached ones go stale.
+const updateProfile = async (userId, { fullName, username, email }) => {
+    const user = await findByPkWithAllFields(userId)
+    const changes = {}
+
+    if (fullName !== undefined) changes.fullName = fullName
+    if (username !== undefined && username !== user.username) {
+        if (await findOtherUserWith(userId, "username", username)) throw new ApiError(409, "That username is taken")
+        changes.username = username
+    }
+    const emailChanged = email !== undefined && email.toLowerCase() !== user.email.toLowerCase()
+    if (emailChanged) {
+        if (await findOtherUserWith(userId, "email", email)) throw new ApiError(409, "That email is already used by another account")
+        // A new address has to be confirmed again.
+        Object.assign(changes, { email, emailVerified: false })
+    }
+
+    await updateUser(user, changes)
+    if (emailChanged) await startEmailVerification(user)
+    await deleteCache("cache:blogs:*")
+    return await findUserByPk(userId)
+}
+
+// The new photo is stored first; the old one is deleted only once the
+// account points at the new one.
+const replaceAvatar = async (userId, file) => {
+    if (!file?.buffer) throw new ApiError(400, "Choose a photo to upload")
+    const user = await findByPkWithAllFields(userId)
+    const oldKey = user.avatarImageKey
+    const { key, url } = await uploadToStorage(file, "uploads/userAvatars")
+    await updateUser(user, { avatarImageKey: key, avatarImageUrl: url })
+    deleteFromStorage(oldKey)
+    await deleteCache("cache:blogs:*")
+    return await findUserByPk(userId)
+}
+
 export {
+    updateProfile,
+    replaceAvatar,
     registerUser,
     loginUser,
     refreshAccessToken,
     logoutUser,
     changeUserPassword,
     requestPasswordReset,
-    resetUserPassword
+    resetUserPassword,
+    verifyUserEmail,
+    resendEmailVerification
 }

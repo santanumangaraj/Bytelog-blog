@@ -2,19 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   faUsers,
-  faUserShield,
-  faUserCheck,
-  faUserSlash,
   faEye,
   faFileLines,
   faUserGear,
   faBan,
   faCircleCheck,
   faTrashCan,
+  faStar,
 } from "@fortawesome/free-solid-svg-icons";
-import { api, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
+import { api, errorMessage, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
-import AdminStatCard from "../components/AdminStatCard.jsx";
+import AdminTabs from "../components/AdminTabs.jsx";
 import AdminTable from "../components/AdminTable.jsx";
 import AdminStatusBadge from "../components/AdminStatusBadge.jsx";
 import AdminActionMenu from "../components/AdminActionMenu.jsx";
@@ -91,42 +89,54 @@ const AdminUsers = () => {
     setNextRole(row.role);
   };
 
-  const confirmRoleChange = async () => {
-    if (!roleTarget) return;
-    setRoleSaving(true);
+  // Shown inside whichever modal's action failed (e.g. "You can't do this
+  // to your own account"); cleared when it closes.
+  const [actionError, setActionError] = useState("");
+  const closeModals = () => {
+    setRoleTarget(null);
+    setStatusTarget(null);
+    setDeleteTarget(null);
+    setActionError("");
+  };
+
+  // Runs one modal action: on success close and reload, on failure keep the
+  // modal open with the server's message.
+  const runAction = async (setBusy, action) => {
+    setBusy(true);
+    setActionError("");
     try {
-      await api.updateAdminUserRole(roleTarget.id, nextRole);
-      setRoleTarget(null);
+      await action();
+      closeModals();
       load(true);
+    } catch (err) {
+      setActionError(errorMessage(err));
     } finally {
-      setRoleSaving(false);
+      setBusy(false);
     }
   };
 
-  const confirmStatusToggle = async () => {
-    if (!statusTarget) return;
-    setStatusSaving(true);
+  const confirmRoleChange = () =>
+    roleTarget && runAction(setRoleSaving, () => api.updateAdminUserRole(roleTarget.id, nextRole));
+
+  const confirmStatusToggle = () =>
+    statusTarget &&
+    runAction(setStatusSaving, () =>
+      api.updateAdminUserStatus(statusTarget.id, statusTarget.status === "active" ? "suspended" : "active"),
+    );
+
+  const [quickError, setQuickError] = useState("");
+  const toggleTrust = async (row) => {
+    setQuickError("");
     try {
-      const next = statusTarget.status === "active" ? "suspended" : "active";
-      await api.updateAdminUserStatus(statusTarget.id, next);
-      setStatusTarget(null);
+      await api.updateAdminUserTrust(row.id, !row.trustedAuthor);
       load(true);
-    } finally {
-      setStatusSaving(false);
+    } catch (err) {
+      setQuickError(errorMessage(err));
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.deleteAdminUser(deleteTarget.id);
-      setDeleteTarget(null);
-      load(true);
-    } finally {
-      setDeleting(false);
-    }
-  };
+  const confirmDelete = () =>
+    deleteTarget && runAction(setDeleting, () => api.deleteAdminUser(deleteTarget.id));
 
   const columns = [
     {
@@ -143,12 +153,24 @@ const AdminUsers = () => {
               )}
             </div>
           </div>
-          <span className="truncate font-medium text-base-content">{row.name}</span>
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-base-content">{row.name}</p>
+            <p className="truncate text-xs text-base-content/60">{row.email}</p>
+          </div>
         </div>
       ),
     },
-    { key: "email", label: "Email", className: "text-base-content/70" },
-    { key: "role", label: "Role", render: (row) => <AdminStatusBadge status={row.role} /> },
+    {
+      key: "role",
+      label: "Role",
+      render: (row) => (
+        <span className="inline-flex items-center gap-1">
+          <AdminStatusBadge status={row.role} />
+          {row.role !== "ADMIN" && row.trustedAuthor && <AdminStatusBadge status="trusted" />}
+          {row.emailVerified === false && <AdminStatusBadge status="unverified" />}
+        </span>
+      ),
+    },
     { key: "blogsCount", label: "Blogs", align: "right" },
     { key: "status", label: "Status", render: (row) => <AdminStatusBadge status={row.status} /> },
     { key: "joinedAt", label: "Joined", render: (row) => new Date(row.joinedAt).toLocaleDateString() },
@@ -163,6 +185,9 @@ const AdminUsers = () => {
             { label: "View Profile", icon: faEye, onClick: () => setViewTarget(row) },
             { label: "View Blogs", icon: faFileLines, onClick: () => navigate(`/admin/blogs?author=${encodeURIComponent(row.name)}`) },
             { label: "Change Role", icon: faUserGear, onClick: () => openRoleModal(row) },
+            ...(row.role !== "ADMIN"
+              ? [{ label: row.trustedAuthor ? "Remove trust" : "Trust author", icon: faStar, onClick: () => toggleTrust(row) }]
+              : []),
             {
               label: row.status === "active" ? "Suspend" : "Reactivate",
               icon: row.status === "active" ? faBan : faCircleCheck,
@@ -191,18 +216,29 @@ const AdminUsers = () => {
     );
   }
 
+  // One row of tabs instead of two dropdowns.
+  const st = result.stats;
+  const userTabs = [
+    { value: "all", label: "All", count: st.total, filter: { role: "all", status: "all" } },
+    { value: "admins", label: "Admins", count: st.admins, filter: { role: "ADMIN", status: "all" } },
+    { value: "active", label: "Active", count: st.active, filter: { role: "all", status: "active" } },
+    { value: "suspended", label: "Suspended", count: st.suspended, filter: { role: "all", status: "suspended" } },
+  ];
+  const activeTab =
+    filters.role === "ADMIN" ? "admins" : filters.status !== "all" ? filters.status : "all";
+
   return (
-    <div>
-      <AdminPageHeader title="User Management" subtitle="Manage ByteLog users and administrators" />
+    <div className="flex flex-col gap-6">
+      <AdminPageHeader label="Community" title="Users" subtitle="Readers, authors and admins." />
 
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <AdminStatCard icon={faUsers} label="Total" value={result.stats.total ?? 0} accent="#55DDE0" loading={loading} />
-        <AdminStatCard icon={faUserShield} label="Admins" value={result.stats.admins ?? 0} accent="#FF2DAA" loading={loading} />
-        <AdminStatCard icon={faUserCheck} label="Active" value={result.stats.active ?? 0} accent="#4ADE80" loading={loading} />
-        <AdminStatCard icon={faUserSlash} label="Suspended" value={result.stats.suspended ?? 0} accent="#F87171" loading={loading} />
-      </div>
+      <AdminTabs
+        label="Users"
+        tabs={userTabs}
+        value={activeTab}
+        onChange={(v) => setFilter(userTabs.find((t) => t.value === v).filter)}
+      />
 
-      <div className="mt-6">
+      <div>
         <AdminFilters>
           <AdminSearch
             value={filters.query}
@@ -210,10 +246,10 @@ const AdminUsers = () => {
             placeholder="Search by name or email..."
             className="sm:w-72"
           />
-          <AdminSelect label="Role" value={filters.role} onChange={(role) => setFilter({ role })} options={ROLE_OPTIONS} className="sm:w-40" />
-          <AdminSelect label="Status" value={filters.status} onChange={(status) => setFilter({ status })} options={STATUS_OPTIONS} className="sm:w-40" />
           <AdminRefreshButton onClick={() => load(true)} loading={refreshing} />
         </AdminFilters>
+
+        {quickError && <p className="mt-3 text-sm text-error">{quickError}</p>}
 
         <AdminTable columns={columns} data={result.rows} loading={loading} rowKey="id" emptyMessage="No users match these filters." />
 
@@ -272,9 +308,10 @@ const AdminUsers = () => {
         confirmLabel="Save"
         variant="default"
         loading={roleSaving}
-        onCancel={() => setRoleTarget(null)}
+        onCancel={closeModals}
         onConfirm={confirmRoleChange}
       >
+        {actionError && <p className="mb-2 text-sm text-error">{actionError}</p>}
         <select value={nextRole} onChange={(e) => setNextRole(e.target.value)} className="select select-sm select-bordered w-full rounded-xl">
           {ROLE_OPTIONS.filter((o) => o.value !== "all").map((o) => (
             <option key={o.value} value={o.value}>
@@ -297,20 +334,24 @@ const AdminUsers = () => {
         confirmLabel={statusTarget?.status === "active" ? "Suspend" : "Reactivate"}
         variant={statusTarget?.status === "active" ? "danger" : "default"}
         loading={statusSaving}
-        onCancel={() => setStatusTarget(null)}
+        onCancel={closeModals}
         onConfirm={confirmStatusToggle}
-      />
+      >
+        {actionError && <p className="text-sm text-error">{actionError}</p>}
+      </AdminConfirmModal>
 
       <AdminConfirmModal
         open={Boolean(deleteTarget)}
         title="Delete this user?"
-        description={deleteTarget ? `${deleteTarget.name}'s account will be permanently removed. This cannot be undone.` : ""}
+        description={deleteTarget ? `${deleteTarget.name}'s account, blogs and likes will be permanently removed. This cannot be undone.` : ""}
         confirmLabel="Delete"
         variant="danger"
         loading={deleting}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={closeModals}
         onConfirm={confirmDelete}
-      />
+      >
+        {actionError && <p className="text-sm text-error">{actionError}</p>}
+      </AdminConfirmModal>
     </div>
   );
 };

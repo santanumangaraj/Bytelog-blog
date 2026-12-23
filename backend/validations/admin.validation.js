@@ -19,7 +19,7 @@ const getAdminBlogsSchema = Joi.object({
 
     status: Joi.string()
         .trim()
-        .valid("all", "published", "draft", "archived")
+        .valid("all", "published", "pending", "draft", "archived")
         .default("all"),
 
     author: Joi.string()
@@ -66,7 +66,32 @@ const getAdminUsersSchema = Joi.object({
         .default("newest"),
 })
 
+const getAdminDashboardSchema = Joi.object({
+    growthRange: Joi.string().valid("7d", "30d", "90d").default("7d"),
+})
+
+const userIdParamSchema = Joi.object({
+    userId: Joi.number().integer().positive().required(),
+})
+
+const setUserRoleSchema = Joi.object({
+    role: Joi.string().valid("ADMIN", "READER").required(),
+})
+
+const setUserStatusSchema = Joi.object({
+    status: Joi.string().valid("active", "suspended").required(),
+})
+
+const setUserTrustSchema = Joi.object({
+    trusted: Joi.boolean().required(),
+})
+
 export {
+    setUserTrustSchema,
     getAdminBlogsSchema,
-    getAdminUsersSchema
+    getAdminUsersSchema,
+    getAdminDashboardSchema,
+    userIdParamSchema,
+    setUserRoleSchema,
+    setUserStatusSchema,
 }

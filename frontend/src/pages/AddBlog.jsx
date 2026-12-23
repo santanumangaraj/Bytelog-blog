@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {  faCircleExclamation, faCircleCheck } from "@fortawesome/free-solid-svg-icons";
 import { createBlog, getAllTags } from "../routes/api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { CYAN, PINK } from "../components/blog/blogUi.jsx";
+import VerifyEmailNotice from "../components/common/VerifyEmailNotice.jsx";
 import AddBlogHeader from "../components/addBlog/AddBlogHeader.jsx";
 import BlogTitleInput from "../components/addBlog/BlogTitleInput.jsx";
 import BlogExcerpt from "../components/addBlog/BlogExcerpt.jsx";
@@ -25,6 +26,7 @@ const INITIAL_FORM = {
 
 const AddBlog = () => {
   const navigate = useNavigate();
+  const inAdmin = useLocation().pathname.startsWith("/admin");
   const { user } = useAuth();
 
   const [form, setForm] = useState(INITIAL_FORM);
@@ -153,8 +155,13 @@ const AddBlog = () => {
       const created = res?.data?.data;
 
       if (forPublish) {
-        setSuccess("Your blog has been published.");
-        if (created?.id) navigate(`/blog/${created.slug}`);
+        const message =
+          created?.status === "pending"
+            ? "Submitted for review. It goes live once an admin approves it."
+            : "Your blog has been published.";
+        setSuccess(message);
+        if (inAdmin) navigate("/admin/blogs");
+        else if (created?.id) navigate(`/blog/${created.slug}`, { state: { flash: message } });
         else navigate("/blogs");
         return;
       }
@@ -184,6 +191,8 @@ const AddBlog = () => {
           onSaveDraft={() => submit("draft")}
           onPublish={() => submit("published")}
         />
+
+        <VerifyEmailNotice className="mt-6" />
 
         {(formError || success) && (
           <div

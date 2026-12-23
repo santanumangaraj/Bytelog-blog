@@ -220,12 +220,6 @@ const deleteABlog = async ({blogId},requester)=>{
             removeOnFail: false
         })
 
-    
-
-    if(!getBlog){
-        throw new ApiError(500,"Something went wrong while deleting the blog!!")
-    }
-
     return getBlog
 }
 
@@ -431,14 +425,15 @@ const toggleBlogStatus =async ({blogId},{status},userId)=>{
     }
 
     if(blog.author !== userId){
-        throw new ApiError(401,"Unauthorized access!! Blog status can be update by author only")
+        throw new ApiError(403,"Unauthorized access!! Blog status can be update by author only")
     }
 
     if(blog.status === status){
         return {blog:null,msg:`Blog was already in ${status} mode`}
     }
 
-    const publishedAt = blog.status === "published" ? null : new Date();
+    // Only a move INTO "published" stamps the date; draft <-> archived clears it.
+    const publishedAt = status === "published" ? new Date() : null;
 
     await updateBlog(blog,{status:status,publishedAt})
 
@@ -455,18 +450,19 @@ const incrementBlogView = async({blogId})=>{
         throw new ApiError(400,"Blog id is required")
     }
 
-    await incrementBlogViews({blogId});
-
-    
     const blog = await findBlogByPk(blogId)
-    
-    if(!blog){
+
+    // Drafts, archived and deleted blogs don't collect views.
+    if(!blog || blog.status !== "published"){
         throw new ApiError(404,"Blog not found")
     }
-    
-    await deleteCache(cacheKey.getBlogBySlug(blog.slug))
-    
-    return {viewCount:blog.views}
+
+    await incrementBlogViews({blogId});
+
+    // No cache drop here: dropping the by-slug cache on every view meant a
+    // popular post was never served from cache. The cached count catches up
+    // within the 5-minute TTL; the reader gets the fresh number in this reply.
+    return blog.views + 1
 }
 
 export {

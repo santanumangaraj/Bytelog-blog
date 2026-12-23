@@ -30,7 +30,7 @@ const findByIdentifier = async(identifier)=>{
 const findUserByPk = async(userId)=>{
 
     return await User.findByPk(userId, {
-        attributes: ["id","username", "fullName", "email","avatarImageUrl","role","createdAt"]
+        attributes: ["id","username", "fullName", "email","avatarImageUrl","role","status","createdAt"]
     })
 }
 const findByPkWithAllFields = async(userId)=>{

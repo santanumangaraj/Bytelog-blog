@@ -10,14 +10,7 @@ const API = axios.create({
    attach here. On a 401, silently try one refresh and retry the original request;
    a single-flight queue avoids firing multiple parallel refreshes when several
    requests 401 at once. */
-let isRefreshing = false;
-let refreshSubscribers = [];
-
-const subscribeTokenRefresh = (cb) => refreshSubscribers.push(cb);
-const onRefreshed = () => {
-    refreshSubscribers.forEach((cb) => cb());
-    refreshSubscribers = [];
-};
+let refreshPromise = null;
 
 API.interceptors.response.use(
     (res) => res,
@@ -34,25 +27,21 @@ API.interceptors.response.use(
         if (status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
             originalRequest._retry = true;
 
-            if (!isRefreshing) {
-                isRefreshing = true;
-                try {
-                    await API.post("/users/refresh-token");
-                    isRefreshing = false;
-                    onRefreshed();
-                } catch (refreshError) {
-                    isRefreshing = false;
-                    refreshSubscribers = [];
-                    window.dispatchEvent(new CustomEvent("auth:sessionExpired"));
-                    return Promise.reject(refreshError);
-                }
+            // Every request that 401s at the same time shares one refresh, then
+            // retries itself; if the refresh fails they all get the error.
+            if (!refreshPromise) {
+                refreshPromise = API.post("/users/refresh-token")
+                    .catch((refreshError) => {
+                        window.dispatchEvent(new CustomEvent("auth:sessionExpired"));
+                        throw refreshError;
+                    })
+                    .finally(() => {
+                        refreshPromise = null;
+                    });
             }
 
-            return new Promise((resolve, reject) => {
-                subscribeTokenRefresh(() => {
-                    API(originalRequest).then(resolve).catch(reject);
-                });
-            });
+            await refreshPromise;
+            return API(originalRequest);
         }
 
         return Promise.reject(error);

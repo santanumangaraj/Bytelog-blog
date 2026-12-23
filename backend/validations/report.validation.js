@@ -22,7 +22,7 @@ const setReportStatusSchema = Joi.object({
 });
 
 const settingsSectionParamSchema = Joi.object({
-    section: Joi.string().valid("general", "security", "moderation").required(),
+    section: Joi.string().valid("general", "security", "moderation", "seo", "contact").required(),
 });
 
 export {

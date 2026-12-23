@@ -161,6 +161,8 @@ defaults and the rules for each value.
   general: { siteName, siteDescription, maintenanceMode },
   security: { requireEmailVerification, sessionTimeoutMinutes, maxLoginAttempts },
   moderation: { requireApprovalForNewAuthors, autoTrustAfterApproval, autoHideAfterReports },
+  seo: { shareImageUrl, googleVerification, twitterHandle },
+  contact: { contactEmail, announcement },
 }
 ```
 What each one does:
@@ -186,13 +188,32 @@ Existing users at the time of the migration were marked verified, and admins
 plus anyone with a published post were marked trusted, so turning these on
 locks nobody out.
 
+- `shareImageUrl`: picture shown when a link is shared. Uploaded with
+  `POST /api/v2/admin/settings/seo/share-image` (field `image`), removed with
+  `DELETE` on the same path; the old file is deleted from storage.
+- `googleVerification` / `twitterHandle`: the `google-site-verification`
+  meta tag and `twitter:site`.
+- `contactEmail`: email on the Contact page (empty = support@bytelog.com).
+- `announcement`: pink bar above the public site (max 160 characters).
+
+Meta tags are set by script in `RootLayout.jsx`. Google reads them;
+WhatsApp, X and LinkedIn link previews do not (they don't run scripts).
+
 Admin email alerts (new report / new user) were dropped on purpose.
 
 ### Admin profile — `getAdminProfile()` — **wired**
 `GET /api/v2/users/current-user` → `{ id, username, fullName, email, avatarImageUrl, role, status, createdAt }`.
 `AdminProfile.jsx` shows `AuthContext`'s user at once, then fills in fresh
-values (including `status`) from this call. There's no profile-edit form:
-no update endpoint exists.
+values (including `status`) from this call.
+
+Editing (admins and readers, shared components in `src/components/profile/`):
+- `PATCH /api/v2/users/me` `{ fullName?, username?, email? }`: a taken
+  username or email gets 409; a new email must be verified again.
+- `PATCH /api/v2/users/me/avatar` (field `avatar`, image, 5 MB max): the old
+  photo is deleted from storage. There's no "remove photo": every account
+  needs one.
+
+The profile opens from the name at the bottom of the admin sidebar.
 
 ## Current state
 

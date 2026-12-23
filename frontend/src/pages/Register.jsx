@@ -81,7 +81,7 @@ const Register=()=>{
     return(
         <div className="flex flex-col justify-center items-center">
             <div className="text-center flex flex-col gap-2 my-10">
-                <img src="/ByteLog.svg" className="h-16 sm:h-20 md:h-20 mx-auto"/>
+                <img src="/ByteLog.webp" className="h-16 sm:h-20 md:h-20 mx-auto"/>
                 <h3 className="text-2xl sm:text-3xl font-semibold">Create your Free account</h3>
             </div>
             <form className="w-full max-w-sm sm:max-w-md flex flex-col gap-3 py-4 px-4" onSubmit={handleSubmit} >

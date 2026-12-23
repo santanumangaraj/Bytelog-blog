@@ -34,7 +34,14 @@ const verifyEmailSchema = Joi.object({
     token: Joi.string().hex().length(64).required()
 })
 
+const updateProfileSchema = Joi.object({
+    fullName: Joi.string().trim().min(1).max(60),
+    username: Joi.string().alphanum().min(3).max(30),
+    email: Joi.string().trim().email({ minDomainSegments: 2 }),
+}).min(1)
+
 export {
+    updateProfileSchema,
     verifyEmailSchema,
     registerSchema,
     loginSchema,

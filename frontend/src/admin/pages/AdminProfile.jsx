@@ -3,88 +3,56 @@ import { api, unwrap } from "../data/apiBridge.js";
 import { useAdminAuth } from "../auth/useAdminAuth.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
 import AdminStatusBadge from "../components/AdminStatusBadge.jsx";
+import AvatarUploader from "../../components/profile/AvatarUploader.jsx";
+import ProfileDetailsForm from "../../components/profile/ProfileDetailsForm.jsx";
+import ChangePasswordCard from "../../components/profile/ChangePasswordCard.jsx";
+import { formatDate } from "../../components/blog/blogUi.jsx";
 
-const InfoRow = ({ label, value }) => (
-  <div className="flex items-center justify-between border-b border-base-300 py-3 last:border-0">
+const Row = ({ label, children }) => (
+  <div className="flex items-center justify-between gap-4 border-t border-base-300 py-3 first:border-0">
     <span className="text-sm text-base-content/60">{label}</span>
-    <span className="text-sm font-medium text-base-content">{value ?? "—"}</span>
+    <span className="text-sm font-medium text-base-content">{children}</span>
   </div>
 );
 
-/**
- * Shows AuthContext's user straight away, then fills in fresh values
- * (including `status`) from getAdminProfile() (GET /users/current-user).
- */
+/* Your own account: photo, details, password. Opened from your name at the
+   bottom of the sidebar. */
 const AdminProfile = () => {
-  const { user: authUser, loading: authLoading } = useAdminAuth();
-  const [extra, setExtra] = useState(null);
+  const { user: authUser } = useAdminAuth();
+  const [user, setUser] = useState(authUser);
 
+  // Fresh copy (status, verified flag) on open; the session user shows first.
   useEffect(() => {
-    api
-      .getAdminProfile()
-      .then((res) => setExtra(unwrap(res)))
-      .catch(() => {
-        /* the AuthContext values are already on screen */
-      });
+    api.getAdminProfile().then((res) => setUser((prev) => ({ ...prev, ...unwrap(res) }))).catch(() => {});
   }, []);
 
-  if (authLoading) {
-    return (
-      <div>
-        <AdminPageHeader title="Profile" subtitle="Your ByteLog administrator account" />
-        <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <div className="skeleton h-56 w-full rounded-2xl xl:col-span-1" />
-          <div className="skeleton h-56 w-full rounded-2xl xl:col-span-2" />
-        </div>
-      </div>
-    );
-  }
-
-  const fullName = extra?.fullName ?? authUser?.fullName ?? "Admin";
-  const username = extra?.username ?? authUser?.username;
-  const email = extra?.email ?? authUser?.email;
-  const role = extra?.role ?? authUser?.role;
-  const status = extra?.status; // no real endpoint yet
-  const joinedAt = extra?.joinedAt ?? authUser?.createdAt;
-  const avatarUrl = extra?.avatarUrl ?? authUser?.avatarImageUrl;
+  const merge = (u) => setUser((prev) => ({ ...prev, ...u }));
 
   return (
-    <div>
-      <AdminPageHeader title="Profile" subtitle="Your ByteLog administrator account" />
+    <div className="flex flex-col gap-6">
+      <AdminPageHeader label="Account" title="Your profile" subtitle="How you appear on ByteLog." />
 
-      <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="rounded-2xl border border-base-300 bg-base-100 p-6 text-center shadow-sm">
-          <div className="avatar placeholder mx-auto">
-            <div className="size-20 rounded-full bg-primary/15 text-2xl font-semibold text-primary">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="" className="rounded-full" />
-              ) : (
-                <span>{fullName.slice(0, 2).toUpperCase()}</span>
-              )}
-            </div>
-          </div>
-          <h2 className="mt-4 text-lg font-bold text-base-content">{fullName}</h2>
-          {username && <p className="text-sm text-base-content/60">@{username}</p>}
-          <div className="mt-3 flex justify-center gap-2">
-            {role && <AdminStatusBadge status={role} />}
-            {status && <AdminStatusBadge status={status} />}
-          </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-6">
+          <section className="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm">
+            <h2 className="font-barlow mb-4 text-2xl font-bold text-base-content">Profile photo</h2>
+            <AvatarUploader user={user} size={160} onUpdated={merge} />
+          </section>
+
+          <section className="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm">
+            <h2 className="font-barlow mb-2 text-2xl font-bold text-base-content">Account</h2>
+            <Row label="Role"><AdminStatusBadge status={user?.role} /></Row>
+            <Row label="Status"><AdminStatusBadge status={user?.status ?? "active"} /></Row>
+            <Row label="Email">
+              <AdminStatusBadge status={user?.emailVerified === false ? "unverified" : "active"} label={user?.emailVerified === false ? "Unverified" : "Verified"} />
+            </Row>
+            <Row label="Joined">{formatDate(user?.createdAt) || "—"}</Row>
+          </section>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 xl:col-span-2">
-          <div className="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm">
-            <h3 className="mb-1 text-sm font-semibold text-base-content">Profile Information</h3>
-            <InfoRow label="Full name" value={fullName} />
-            <InfoRow label="Username" value={username && `@${username}`} />
-            <InfoRow label="Email" value={email} />
-          </div>
-
-          <div className="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm">
-            <h3 className="mb-1 text-sm font-semibold text-base-content">Account Information</h3>
-            <InfoRow label="Role" value={role} />
-            <InfoRow label="Status" value={status} />
-            <InfoRow label="Joined" value={joinedAt && new Date(joinedAt).toLocaleDateString()} />
-          </div>
+        <div className="grid gap-6 xl:grid-cols-2">
+          <ProfileDetailsForm user={user} onUpdated={merge} className="border border-base-300 shadow-sm" />
+          <ChangePasswordCard />
         </div>
       </div>
     </div>

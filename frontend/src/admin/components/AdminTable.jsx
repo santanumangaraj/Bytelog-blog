@@ -31,23 +31,23 @@ export default function AdminTable({
   dense = false,
   className = "",
 }) {
-  const cellPad = dense ? "px-3 py-2" : "px-4 py-3";
+  const cellPad = dense ? "px-3 py-2" : "px-4 py-3.5";
   const getKey = (row, index) =>
     typeof rowKey === "function" ? rowKey(row, index) : (row?.[rowKey] ?? row?.id ?? row?._id ?? index);
 
   return (
     <div
-      className={`overflow-hidden rounded-xl border border-base-300 bg-base-100 ${className}`}
+      className={`overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm ${className}`}
     >
       <div className="w-full overflow-x-auto">
         <table className="table w-full min-w-[720px] text-sm">
           <thead>
-            <tr className="bg-base-200">
+            <tr className="bg-base-200/60">
               {columns.map((col) => (
                 <th
                   key={col.key}
                   scope="col"
-                  className={`${cellPad} whitespace-nowrap border-b border-base-300 text-xs font-semibold uppercase tracking-wide text-base-content/60 ${
+                  className={`${cellPad} whitespace-nowrap border-b border-base-300 text-[11px] font-semibold uppercase tracking-[0.14em] text-base-content/55 ${
                     alignClass[col.align] ?? "text-left"
                   } ${col.width ?? ""} ${col.headerClassName ?? col.className ?? ""}`}
                 >

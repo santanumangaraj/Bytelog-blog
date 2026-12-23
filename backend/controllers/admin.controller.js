@@ -1,4 +1,4 @@
-import { getAdminBlogsList, getAdminDashboardData, getAdminUsersList, removeUser, setBlogStatusAsAdmin, setUserRole, setUserStatus, setUserTrust } from "../services/admin.service.js"
+import { getAdminBlogsList, getAdminDashboardData, getAdminUsersList, removeShareImage, removeUser, setBlogStatusAsAdmin, setShareImage, setUserRole, setUserStatus, setUserTrust } from "../services/admin.service.js"
 import { getAdminReportsList, setReportStatus } from "../services/report.service.js"
 import { getSettings, updateSettingsSection } from "../services/settings.service.js"
 import { ApiResponse } from "../utils/ApiResponse.js"
@@ -80,7 +80,19 @@ const saveSettingsSection = asyncHandler(async(req,res)=>{
     return res.status(200).json(new ApiResponse(200,data,"Settings saved"))
 })
 
+const uploadShareImage = asyncHandler(async(req,res)=>{
+    const data = await setShareImage(req.file)
+    return res.status(200).json(new ApiResponse(200,data,"Share image updated"))
+})
+
+const deleteShareImage = asyncHandler(async(req,res)=>{
+    const data = await removeShareImage()
+    return res.status(200).json(new ApiResponse(200,data,"Share image removed"))
+})
+
 export {
+    uploadShareImage,
+    deleteShareImage,
     fetchedAdminReports,
     changeReportStatus,
     fetchedAdminSettings,

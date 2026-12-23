@@ -111,6 +111,16 @@ export const updateAdminReportStatus = async (id, status) =>
 /* ---------------- settings / profile ---------------- */
 
 // GET /api/v2/admin/settings -> { general, security, moderation, notifications }
+// Default link-preview picture (SEO & sharing card).
+export const uploadShareImage = async (file) => {
+  const data = new FormData();
+  data.append("image", file);
+  return (await API.post("/admin/settings/seo/share-image", data)).data.data;
+};
+
+export const deleteShareImage = async () =>
+  (await API.delete("/admin/settings/seo/share-image")).data.data;
+
 export const getAdminSettings = async () => (await API.get("/admin/settings")).data.data;
 
 // PATCH /api/v2/admin/settings/:section, one section per save button.

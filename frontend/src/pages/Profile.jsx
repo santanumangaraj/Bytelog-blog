@@ -7,7 +7,7 @@ import { Reveal } from "../components/blog/blogUi.jsx";
 import StateCard from "../components/blog/StateCard.jsx";
 import ProfileHeader from "../components/profile/ProfileHeader.jsx";
 import ProfileTabs from "../components/profile/ProfileTabs.jsx";
-import ProfileInfoCard from "../components/profile/ProfileInfoCard.jsx";
+import ProfileDetailsForm from "../components/profile/ProfileDetailsForm.jsx";
 import ChangePasswordCard from "../components/profile/ChangePasswordCard.jsx";
 import MyBlogsSection from "../components/profile/MyBlogsSection.jsx";
 import DeleteBlogModal from "../components/blogManage/DeleteBlogModal.jsx";
@@ -152,7 +152,7 @@ const Profile = () => {
           />
         ) : (
           <Reveal>
-            <ProfileHeader user={profile} />
+            <ProfileHeader user={profile} onAvatarUpdated={(u) => setProfile((p) => ({ ...p, ...u }))} />
           </Reveal>
         )}
 
@@ -169,7 +169,7 @@ const Profile = () => {
                     <ProfileCardSkeleton />
                   ) : (
                     <Reveal>
-                      <ProfileInfoCard user={profile} />
+                      <ProfileDetailsForm user={profile} onUpdated={(u) => setProfile((p) => ({ ...p, ...u }))} />
                     </Reveal>
                   ))}
                 {showSecurity && (

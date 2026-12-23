@@ -12,6 +12,7 @@ import {
     faGlobe,
     } from "@fortawesome/free-solid-svg-icons";
     import { faGithub, faLinkedin, faXTwitter } from "@fortawesome/free-brands-svg-icons";
+    import usePublicSettings from "../hooks/usePublicSettings.js";
 
     const CYAN = "#55DDE0";
     const PINK = "#FF4FA3";
@@ -178,6 +179,14 @@ import {
 
     /* ---------- page ---------- */
     const Contact = () => {
+    // Email and X link come from Settings › Contact page / SEO & sharing.
+    const site = usePublicSettings();
+    const email = site?.contactEmail || "support@bytelog.com";
+    const cards = infoCards.map((c) => (c.title === "Email" ? { ...c, lines: [email] } : c));
+    const links = socials.map((s) =>
+        s.name === "Twitter" && site?.twitterHandle ? { ...s, url: `https://x.com/${site.twitterHandle.slice(1)}` } : s
+    );
+    const faqList = faqs.map((f) => ({ ...f, a: f.a.replace("support@bytelog.com", email) }));
     const [form, setForm] = useState({ fullName: "", email: "", subject: "", message: "" });
     const [sent, setSent] = useState(false);
     const [openFaq, setOpenFaq] = useState(0);
@@ -258,7 +267,7 @@ import {
         {/* =========== CONTACT INFORMATION =========== */}
         <section className="max-w-6xl mx-auto px-6 py-16 md:py-24">
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
-            {infoCards.map((c, i) => (
+            {cards.map((c, i) => (
                 <Reveal key={c.title} delay={i * 120}>
                 <div className="card bg-base-100 shadow-md rounded-3xl border border-base-200 p-8 h-full text-center sm:text-left transition duration-300 hover:-translate-y-1 hover:shadow-2xl">
                     <div
@@ -371,7 +380,7 @@ import {
             </Reveal>
 
             <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {socials.map((s, i) => (
+            {links.map((s, i) => (
                 <Reveal key={s.name} delay={i * 100}>
                 <a
                     href={s.url}
@@ -412,7 +421,7 @@ import {
                 </div>
             </Reveal>
             <div className="mt-12 space-y-4">
-                {faqs.map((f, i) => (
+                {faqList.map((f, i) => (
                 <Reveal key={f.q} delay={i * 90}>
                     <FaqItem
                     q={f.q}

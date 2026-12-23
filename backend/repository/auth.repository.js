@@ -18,6 +18,11 @@ const findByEmailOrUsername = async(data)=>{
     });
 }
 
+// Another account already using this username or email?
+const findOtherUserWith = async(userId, field, value)=>{
+    return await User.findOne({ where: { [field]: value, id: { [Op.ne]: userId } } })
+}
+
 const findByIdentifier = async(identifier)=>{
 
     return await User.findOne({
@@ -57,6 +62,7 @@ const updateUser = async(user,data)=>{
 }
 
 export {
+    findOtherUserWith,
     createUser,
     findByIdentifier,
     findByPkWithAllFields,

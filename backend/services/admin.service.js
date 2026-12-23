@@ -4,7 +4,8 @@ import { findByPkWithAllFields, updateUser } from "../repository/auth.repository
 import { delBlogImgQueue } from "../queues/blog.queue.js"
 import { deleteCache } from "./redisCache.js"
 import { ApiError } from "../utils/ApiError.js"
-import { getSettings } from "./settings.service.js"
+import { getSettings, saveSection } from "./settings.service.js"
+import { deleteFromStorage, uploadToStorage } from "../utils/storage.utils.js"
 import {
     countUsersBefore,
     countBlogsBefore,
@@ -298,7 +299,26 @@ const removeUser = async (adminId, { userId }) => {
     return { id: target.id }
 }
 
+// Default link-preview picture. Replaces (and deletes) the previous one.
+const setShareImage = async (file) => {
+    if (!file?.buffer) throw new ApiError(400, "Choose an image to upload")
+    const oldKey = (await getSettings()).seo.shareImageKey
+    const { key, url } = await uploadToStorage(file, "uploads/site")
+    const seo = await saveSection("seo", { shareImageUrl: url, shareImageKey: key })
+    deleteFromStorage(oldKey)
+    return seo
+}
+
+const removeShareImage = async () => {
+    const oldKey = (await getSettings()).seo.shareImageKey
+    const seo = await saveSection("seo", { shareImageUrl: "", shareImageKey: "" })
+    deleteFromStorage(oldKey)
+    return seo
+}
+
 export {
+    setShareImage,
+    removeShareImage,
     getAdminBlogsList,
     getAdminUsersList,
     getAdminDashboardData,

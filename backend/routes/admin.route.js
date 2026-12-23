@@ -1,7 +1,8 @@
 import { Router } from "express"
 import { verifyJWT, verifyAdmin } from "../middlewares/auth.middleware.js"
 import { doValidate } from "../middlewares/validate.middleware.js"
-import { changeBlogStatus, changeReportStatus, changeUserRole, changeUserStatus, changeUserTrust, deleteUser, fetchedAdminBlogs, fetchedAdminDashboard, fetchedAdminReports, fetchedAdminSettings, fetchedAdminUsers, saveSettingsSection } from "../controllers/admin.controller.js"
+import { uploadAvatar } from "../middlewares/multer.middleware.js"
+import { deleteShareImage, uploadShareImage, changeBlogStatus, changeReportStatus, changeUserRole, changeUserStatus, changeUserTrust, deleteUser, fetchedAdminBlogs, fetchedAdminDashboard, fetchedAdminReports, fetchedAdminSettings, fetchedAdminUsers, saveSettingsSection } from "../controllers/admin.controller.js"
 import { getAdminBlogsSchema, getAdminDashboardSchema, getAdminUsersSchema, setUserRoleSchema, setUserStatusSchema, setUserTrustSchema, userIdParamSchema } from "../validations/admin.validation.js"
 import { getBlogByIdSchema, toggleStatusBodySchema } from "../validations/blog.validation.js"
 import { getAdminReportsSchema, reportIdParamSchema, setReportStatusSchema, settingsSectionParamSchema } from "../validations/report.validation.js"
@@ -25,6 +26,9 @@ router.get("/reports", doValidate(getAdminReportsSchema, "query"), fetchedAdminR
 router.patch("/reports/:reportId/status", doValidate(reportIdParamSchema, "params"), doValidate(setReportStatusSchema), changeReportStatus)
 
 router.get("/settings", fetchedAdminSettings)
+// Same 5 MB image-only upload rules as avatars.
+router.post("/settings/seo/share-image", uploadAvatar.single("image"), uploadShareImage)
+router.delete("/settings/seo/share-image", deleteShareImage)
 // Body is checked per section in settings.service.js.
 router.patch("/settings/:section", doValidate(settingsSectionParamSchema, "params"), saveSettingsSection)
 

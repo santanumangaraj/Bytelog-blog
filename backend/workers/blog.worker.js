@@ -62,7 +62,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
         case "blog-image-process": {
             /* First-time cover image for a freshly published blog — sets
                status/publishedAt too, since this runs as part of publish. */
-            const { blogId, status, tempFilePath, originalFileName } = job.data;
+            const { blogId, status, postedAt, tempFilePath, originalFileName } = job.data;
 
             console.log("Status from worker: ", status);
             if (!blogId || !tempFilePath) {
@@ -119,7 +119,7 @@ const blogImageWorker = new Worker("blog-image-processing", async (job) => {
                     coverImageKey: optimizedKey,
                     status: finalStatus,
                     // drafts and posts waiting for review have no publish date yet
-                    publishedAt: finalStatus === "published" ? new Date() : null,
+                    publishedAt: finalStatus === "published" ? (postedAt ? new Date(postedAt) : new Date()) : null,
                 });
 
                 await fs.promises.unlink(resolvedTempPath);

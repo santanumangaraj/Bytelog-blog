@@ -20,6 +20,9 @@ const publishSchema = Joi.object({
         .items(Joi.string().trim().min(2).max(30))
         .max(5)
         .optional(),
+
+    // Admins only: backdate a post (e.g. when importing older writing). Never in the future.
+    date: Joi.date().iso().max("now").optional(),
 })
 
 const getBlogByIdSchema = Joi.object({

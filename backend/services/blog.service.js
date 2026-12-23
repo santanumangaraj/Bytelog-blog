@@ -50,7 +50,7 @@ const resolvePublishStatus = async (user, requested) => {
     return "published"
 }
 
-const publishBlog = async(user,{title,content,status,tags},{coverImage})=>{
+const publishBlog = async(user,{title,content,status,tags,date},{coverImage})=>{
 
         if(!title || !content){
             throw new ApiError(400,"All fields are required")
@@ -64,6 +64,10 @@ const publishBlog = async(user,{title,content,status,tags},{coverImage})=>{
         const finalStatus = await resolvePublishStatus(user, status ?? "draft")
         const userId = user.id
 
+        if (date && user.role !== "ADMIN") {
+            throw new ApiError(403, "Only admins can set a post's date")
+        }
+
         const slug = await createUniqueSlug(title);
         const excerpt =await  generateExcerpt(content);
 
@@ -72,7 +76,8 @@ const publishBlog = async(user,{title,content,status,tags},{coverImage})=>{
             content,
             slug,
             excerpt,
-            author:userId
+            author:userId,
+            ...(date ? { createdAt: date } : {}),
         })
 
         if(tags?.length){
@@ -84,6 +89,7 @@ const publishBlog = async(user,{title,content,status,tags},{coverImage})=>{
         await blogImageUploadQueue.add("blog-image-process",{
             blogId: blog.id,
             status: finalStatus,
+            postedAt: date ? new Date(date).toISOString() : null,
             tempFilePath: coverImage[0].path,
             originalFileName: coverImage[0].originalname,
         },

@@ -2,11 +2,10 @@ import { ApiError } from "../utils/ApiError.js"
 import bcrypt from "bcrypt"
 import crypto from "crypto"
 import jwt from "jsonwebtoken"
-import { createUser, findByEmailOrUsername, findByIdentifier, findByPkWithAllFields, findByResetToken, findUserByPk, updateUser } from "../repository/auth.repository.js";
+import { createUser, findByEmailOrUsername, findByIdentifier, findByPkWithAllFields, findByResetToken, findByVerifyToken, findUserByPk, updateUser } from "../repository/auth.repository.js";
 import generateAccessAndRefreshTokens from "../utils/generateAccessAndRefreshTokens.js"
-import { sendAdminNotice, sendPasswordResetEmail } from "../utils/mailer.utils.js"
+import { sendPasswordResetEmail, sendVerificationEmail } from "../utils/mailer.utils.js"
 import { getSettings } from "./settings.service.js"
-import { findActiveAdminEmails } from "../repository/report.repository.js"
 import path from "path"
 import { PutObjectCommand } from "@aws-sdk/client-s3"
 import s3, { bucketName, buildPublicUrl } from "../config/s3.js"
@@ -14,18 +13,23 @@ import s3, { bucketName, buildPublicUrl } from "../config/s3.js"
 const LOCK_DURATION_MS = Number(process.env.LOGIN_LOCK_DURATION_MS) || 15 * 60 * 1000;
 const PASSWORD_RESET_EXPIRY_MS = Number(process.env.PASSWORD_RESET_EXPIRY_MS) || 30 * 60 * 1000;
 
-// Admin "email on new user" setting. Never throws.
-const notifyAdminsOfNewUser = async (newUser) => {
-    try {
-        if (!(await getSettings()).notifications.emailOnNewUser) return
-        const admins = await findActiveAdminEmails()
-        await sendAdminNotice(admins, `New ByteLog user: ${newUser.username}`, [
-            `${newUser.fullName} (@${newUser.username}, ${newUser.email}) just signed up.`,
-            "You can manage users in the admin panel under Users.",
-        ])
-    } catch (error) {
-        console.error("New-user notice failed:", error.message)
-    }
+const EMAIL_VERIFY_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
+const hashToken = (raw) => crypto.createHash("sha256").update(raw).digest("hex")
+
+// Stores a fresh verify token (hashed, like reset tokens) and emails the link.
+// The email isn't awaited and never throws: a mail problem must not fail
+// sign-up; the user can ask for a new link from their profile.
+const startEmailVerification = async (user) => {
+    const rawToken = crypto.randomBytes(32).toString("hex")
+    await updateUser(user, {
+        emailVerifyToken: hashToken(rawToken),
+        emailVerifyExpires: new Date(Date.now() + EMAIL_VERIFY_EXPIRY_MS),
+    })
+    const verifyUrl = `${process.env.FRONTEND_URL}/verify-email?token=${rawToken}`
+    sendVerificationEmail(user.email, verifyUrl).catch((error) =>
+        console.error("Verification email failed:", error.message)
+    )
 }
 
 const registerUser = async (data) => {
@@ -70,12 +74,27 @@ const registerUser = async (data) => {
         password: hashedPassword,
     })
 
-    const createdUser = await findUserByPk(newUser.id)
+    await startEmailVerification(newUser)
 
-    // Not awaited: the sign-up shouldn't wait on (or fail because of) email.
-    notifyAdminsOfNewUser(createdUser)
+    return await findUserByPk(newUser.id);
+}
 
-    return createdUser;
+const verifyUserEmail = async ({ token }) => {
+    const user = await findByVerifyToken(hashToken(token))
+
+    if (!user || !user.emailVerifyExpires || user.emailVerifyExpires < new Date()) {
+        throw new ApiError(400, "This verification link is invalid or has expired")
+    }
+
+    await updateUser(user, { emailVerified: true, emailVerifyToken: null, emailVerifyExpires: null })
+}
+
+const resendEmailVerification = async (userId) => {
+    const user = await findByPkWithAllFields(userId)
+    if (user.emailVerified) {
+        throw new ApiError(400, "Your email is already verified")
+    }
+    await startEmailVerification(user)
 }
 
 const loginUser = async({identifier,password})=>{
@@ -251,5 +270,7 @@ export {
     logoutUser,
     changeUserPassword,
     requestPasswordReset,
-    resetUserPassword
+    resetUserPassword,
+    verifyUserEmail,
+    resendEmailVerification
 }

@@ -8,6 +8,9 @@ import {
   faEye,
   faTrashCan,
   faArrowRightArrowLeft,
+  faHourglassHalf,
+  faCheck,
+  faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { api, errorMessage, listOf, paginationOf, unwrap } from "../data/apiBridge.js";
 import AdminPageHeader from "../components/AdminPageHeader.jsx";
@@ -25,6 +28,7 @@ import { CYAN, PINK } from "../../components/blog/blogUi.jsx";
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
   { value: "published", label: "Published" },
+  { value: "pending", label: "In review" },
   { value: "draft", label: "Draft" },
   { value: "archived", label: "Archived" },
 ];
@@ -109,7 +113,7 @@ const AdminBlogs = () => {
 
   const openStatusModal = (row) => {
     setStatusTarget(row);
-    setNextStatus(row.status);
+    setNextStatus(row.status === "pending" ? "published" : row.status);
   };
 
   const confirmStatusChange = async () => {
@@ -124,6 +128,18 @@ const AdminBlogs = () => {
       setActionError(errorMessage(err));
     } finally {
       setStatusSaving(false);
+    }
+  };
+
+  // One-click approve / send back; errors show under the filters.
+  const [quickError, setQuickError] = useState("");
+  const quickStatus = async (row, status) => {
+    setQuickError("");
+    try {
+      await api.updateAdminBlogStatus(row.id, status);
+      load(true);
+    } catch (err) {
+      setQuickError(errorMessage(err));
     }
   };
 
@@ -160,6 +176,12 @@ const AdminBlogs = () => {
       render: (row) => (
         <AdminActionMenu
           actions={[
+            ...(row.status === "pending"
+              ? [
+                  { label: "Approve", icon: faCheck, onClick: () => quickStatus(row, "published") },
+                  { label: "Send back to draft", icon: faXmark, onClick: () => quickStatus(row, "draft") },
+                ]
+              : []),
             { label: "View", icon: faEye, onClick: () => navigate(`/blog/${row.slug}`) },
             { label: "Edit", icon: faPenToSquare, onClick: () => navigate(`/blog/${row.slug}/edit`) },
             { label: "Change Status", icon: faArrowRightArrowLeft, onClick: () => openStatusModal(row) },
@@ -194,9 +216,10 @@ const AdminBlogs = () => {
     <div>
       <AdminPageHeader title="Blog Management" subtitle="Manage all blogs published on ByteLog" />
 
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <AdminStatCard icon={faFileLines} label="Total" value={result.stats.total ?? 0} accent="#94A3B8" loading={loading} />
         <AdminStatCard icon={faCircleCheck} label="Published" value={result.stats.published ?? 0} accent="#4ADE80" loading={loading} />
+        <AdminStatCard icon={faHourglassHalf} label="In review" value={result.stats.pending ?? 0} accent="#60A5FA" loading={loading} />
         <AdminStatCard icon={faPenToSquare} label="Draft" value={result.stats.draft ?? 0} accent="#F5B942" loading={loading} />
         <AdminStatCard icon={faBoxArchive} label="Archived" value={result.stats.archived ?? 0} accent="#94A3B8" loading={loading} />
       </div>
@@ -214,6 +237,8 @@ const AdminBlogs = () => {
           <AdminSelect label="Sort" value={filters.sort} onChange={(sort) => setFilter({ sort })} options={SORT_OPTIONS} className="sm:w-40" />
           <AdminRefreshButton onClick={() => load(true)} loading={refreshing} />
         </AdminFilters>
+
+        {quickError && <p className="mt-3 text-sm text-error">{quickError}</p>}
 
         <AdminTable
           columns={columns}
@@ -261,7 +286,7 @@ const AdminBlogs = () => {
           onChange={(e) => setNextStatus(e.target.value)}
           className="select select-sm select-bordered w-full rounded-xl"
         >
-          {STATUS_OPTIONS.filter((o) => o.value !== "all").map((o) => (
+          {STATUS_OPTIONS.filter((o) => o.value !== "all" && o.value !== "pending").map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>

@@ -39,11 +39,6 @@ const findBlogsForReports = (ids) =>
 const findUsersForReports = (ids) =>
     ids.length ? User.findAll({ where: { id: ids }, attributes: ["id", "fullName", "username"], raw: true }) : []
 
-const findActiveAdminEmails = async () => {
-    const admins = await User.findAll({ where: { role: "ADMIN", status: "active" }, attributes: ["email"], raw: true })
-    return admins.map((a) => a.email)
-}
-
 export {
     createReport,
     findReportByPk,
@@ -52,5 +47,4 @@ export {
     countReportsByStatus,
     findBlogsForReports,
     findUsersForReports,
-    findActiveAdminEmails,
 }

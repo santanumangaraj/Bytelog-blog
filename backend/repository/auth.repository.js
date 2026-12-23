@@ -30,7 +30,7 @@ const findByIdentifier = async(identifier)=>{
 const findUserByPk = async(userId)=>{
 
     return await User.findByPk(userId, {
-        attributes: ["id","username", "fullName", "email","avatarImageUrl","role","status","createdAt"]
+        attributes: ["id","username", "fullName", "email","avatarImageUrl","role","status","emailVerified","trustedAuthor","createdAt"]
     })
 }
 const findByPkWithAllFields = async(userId)=>{
@@ -45,6 +45,13 @@ const findByResetToken = async(hashedToken)=>{
     })
 }
 
+const findByVerifyToken = async(hashedToken)=>{
+
+    return await User.findOne({
+        where:{ emailVerifyToken: hashedToken }
+    })
+}
+
 const updateUser = async(user,data)=>{
     return await user.update(data)
 }
@@ -55,6 +62,7 @@ export {
     findByPkWithAllFields,
     findByEmailOrUsername,
     findByResetToken,
+    findByVerifyToken,
     findUserByPk,
     updateUser
 }

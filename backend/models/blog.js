@@ -45,7 +45,8 @@ export default (sequelize, DataTypes) => {
         type: DataTypes.STRING(500),
       },
       status: {
-        type: DataTypes.ENUM("draft", "published", "archived"),
+        // "pending" = waiting for admin approval (moderation settings)
+        type: DataTypes.ENUM("draft", "pending", "published", "archived"),
         defaultValue: "draft",
       },
       views: {

@@ -1,8 +1,8 @@
 /**
  * AdminStatusBadge — generic status/role pill used across Blogs, Users, and
  * Reports tables. Covers every status vocabulary the admin panel deals with:
- *   blogs:   published | draft | archived
- *   users:   active | suspended
+ *   blogs:   published | pending | draft | archived
+ *   users:   active | suspended | trusted | unverified
  *   roles:   ADMIN | READER
  *   reports: pending | resolved | dismissed
  * Falls back to a neutral badge for anything unrecognized instead of hiding it.
@@ -11,10 +11,12 @@ const TONE = {
   published: "badge-success",
   active: "badge-success",
   resolved: "badge-success",
+  trusted: "badge-info",
   admin: "badge-primary",
 
   draft: "badge-warning",
   pending: "badge-warning",
+  unverified: "badge-warning",
 
   archived: "badge-ghost",
   dismissed: "badge-ghost",

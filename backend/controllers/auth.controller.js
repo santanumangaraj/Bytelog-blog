@@ -1,4 +1,4 @@
-import { changeUserPassword, loginUser, logoutUser, refreshAccessToken, registerUser, requestPasswordReset, resetUserPassword } from "../services/auth.service.js"
+import { changeUserPassword, loginUser, logoutUser, refreshAccessToken, registerUser, requestPasswordReset, resendEmailVerification, resetUserPassword, verifyUserEmail } from "../services/auth.service.js"
 import { ApiError } from "../utils/ApiError.js"
 import { ApiResponse } from "../utils/ApiResponse.js"
 import { asyncHandler } from "../utils/asyncHandler.js"
@@ -119,7 +119,19 @@ const resetPassword = asyncHandler(async(req,res)=>{
     )
 })
 
+const verifyEmail = asyncHandler(async(req,res)=>{
+    await verifyUserEmail(req.body)
+    return res.status(200).json(new ApiResponse(200,{},"Email verified"))
+})
+
+const resendVerification = asyncHandler(async(req,res)=>{
+    await resendEmailVerification(req.user.id)
+    return res.status(200).json(new ApiResponse(200,{},"Verification email sent"))
+})
+
 export {
+    verifyEmail,
+    resendVerification,
     register,
     login,
     refreshToken,

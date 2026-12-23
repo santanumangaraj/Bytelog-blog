@@ -159,9 +159,8 @@ defaults and the rules for each value.
 ```js
 {
   general: { siteName, siteDescription, maintenanceMode },
-  security: { sessionTimeoutMinutes, maxLoginAttempts },
-  moderation: { autoHideAfterReports },          // 0 = off
-  notifications: { emailOnNewReport, emailOnNewUser },
+  security: { requireEmailVerification, sessionTimeoutMinutes, maxLoginAttempts },
+  moderation: { requireApprovalForNewAuthors, autoTrustAfterApproval, autoHideAfterReports },
 }
 ```
 What each one does:
@@ -169,15 +168,25 @@ What each one does:
   (`RootLayout.jsx`, via the public `GET /api/v2/settings/public`).
 - `maintenanceMode`: visitors see a maintenance page; the API refuses every
   change except from admins (`maintenance.middleware.js`). Login stays open.
+- `requireEmailVerification`: a reader can't publish until they click the
+  link emailed at sign-up (`/verify-email`, valid 24 hours; "Resend link" on
+  the Write page). Admins are never blocked.
 - `sessionTimeoutMinutes`: lifetime of the refresh token and its cookie.
 - `maxLoginAttempts`: wrong passwords before a 15-minute lock.
 - `autoHideAfterReports`: a published blog with this many open reports is
   archived.
-- `emailOnNewReport` / `emailOnNewUser`: email every active admin (needs an
-  email provider configured; a failed email never fails the request).
+- `requireApprovalForNewAuthors`: when an author who isn't trusted publishes,
+  the post goes to `pending` ("In review") instead. Admins approve it
+  (→ published) or send it back to draft from Blog Management.
+- `autoTrustAfterApproval`: approving a pending post marks its author
+  trusted, so their later posts go live at once. Admins can also trust or
+  untrust anyone by hand (Users → Trust author).
 
-Left out on purpose (each needs its own feature first): email verification,
-auto-publish, approval for new authors, weekly digest.
+Existing users at the time of the migration were marked verified, and admins
+plus anyone with a published post were marked trusted, so turning these on
+locks nobody out.
+
+Admin email alerts (new report / new user) were dropped on purpose.
 
 ### Admin profile — `getAdminProfile()` — **wired**
 `GET /api/v2/users/current-user` → `{ id, username, fullName, email, avatarImageUrl, role, status, createdAt }`.

@@ -5,6 +5,7 @@ import {  faCircleExclamation, faCircleCheck } from "@fortawesome/free-solid-svg
 import { createBlog, getAllTags } from "../routes/api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { CYAN, PINK } from "../components/blog/blogUi.jsx";
+import VerifyEmailNotice from "../components/common/VerifyEmailNotice.jsx";
 import AddBlogHeader from "../components/addBlog/AddBlogHeader.jsx";
 import BlogTitleInput from "../components/addBlog/BlogTitleInput.jsx";
 import BlogExcerpt from "../components/addBlog/BlogExcerpt.jsx";
@@ -153,8 +154,12 @@ const AddBlog = () => {
       const created = res?.data?.data;
 
       if (forPublish) {
-        setSuccess("Your blog has been published.");
-        if (created?.id) navigate(`/blog/${created.slug}`);
+        const message =
+          created?.status === "pending"
+            ? "Submitted for review. It goes live once an admin approves it."
+            : "Your blog has been published.";
+        setSuccess(message);
+        if (created?.id) navigate(`/blog/${created.slug}`, { state: { flash: message } });
         else navigate("/blogs");
         return;
       }
@@ -184,6 +189,8 @@ const AddBlog = () => {
           onSaveDraft={() => submit("draft")}
           onPublish={() => submit("published")}
         />
+
+        <VerifyEmailNotice className="mt-6" />
 
         {(formError || success) && (
           <div

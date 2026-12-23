@@ -1,4 +1,4 @@
-import { getAdminBlogsList, getAdminDashboardData, getAdminUsersList, removeUser, setBlogStatusAsAdmin, setUserRole, setUserStatus } from "../services/admin.service.js"
+import { getAdminBlogsList, getAdminDashboardData, getAdminUsersList, removeUser, setBlogStatusAsAdmin, setUserRole, setUserStatus, setUserTrust } from "../services/admin.service.js"
 import { getAdminReportsList, setReportStatus } from "../services/report.service.js"
 import { getSettings, updateSettingsSection } from "../services/settings.service.js"
 import { ApiResponse } from "../utils/ApiResponse.js"
@@ -50,6 +50,11 @@ const changeUserStatus = asyncHandler(async(req,res)=>{
     return res.status(200).json(new ApiResponse(200,data,"User status updated"))
 })
 
+const changeUserTrust = asyncHandler(async(req,res)=>{
+    const data = await setUserTrust(req.user.id, req.params, req.body)
+    return res.status(200).json(new ApiResponse(200,data,data.trusted ? "Author trusted" : "Author trust removed"))
+})
+
 const deleteUser = asyncHandler(async(req,res)=>{
     const data = await removeUser(req.user.id, req.params)
     return res.status(200).json(new ApiResponse(200,data,"User deleted"))
@@ -86,5 +91,6 @@ export {
     changeBlogStatus,
     changeUserRole,
     changeUserStatus,
+    changeUserTrust,
     deleteUser,
 }

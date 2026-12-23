@@ -7,7 +7,8 @@ const BlogStatusBadge = ({ status, className = "" }) => {
 
   const published = normalized === "published";
   const archived = normalized === "archived";
-  const label = published ? "Published" : archived ? "Archived" : "Draft";
+  const pending = normalized === "pending";
+  const label = published ? "Published" : archived ? "Archived" : pending ? "In review" : "Draft";
 
   return (
     <span
@@ -16,7 +17,9 @@ const BlogStatusBadge = ({ status, className = "" }) => {
           ? "text-white"
           : archived
             ? "bg-base-300 text-base-content/50"
-            : "text-base-content/70"
+            : pending
+              ? "bg-info/15 text-info"
+              : "text-base-content/70"
       } ${className}`}
       style={
         published

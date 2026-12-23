@@ -19,7 +19,7 @@ const getAdminBlogsSchema = Joi.object({
 
     status: Joi.string()
         .trim()
-        .valid("all", "published", "draft", "archived")
+        .valid("all", "published", "pending", "draft", "archived")
         .default("all"),
 
     author: Joi.string()
@@ -82,7 +82,12 @@ const setUserStatusSchema = Joi.object({
     status: Joi.string().valid("active", "suspended").required(),
 })
 
+const setUserTrustSchema = Joi.object({
+    trusted: Joi.boolean().required(),
+})
+
 export {
+    setUserTrustSchema,
     getAdminBlogsSchema,
     getAdminUsersSchema,
     getAdminDashboardSchema,

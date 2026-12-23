@@ -90,6 +90,10 @@ export const updateAdminUserRole = async (id, role) =>
 export const updateAdminUserStatus = async (id, status) =>
   (await API.patch(`/admin/users/${id}/status`, { status })).data.data;
 
+// Trusted authors skip review when approval for new authors is on.
+export const updateAdminUserTrust = async (id, trusted) =>
+  (await API.patch(`/admin/users/${id}/trust`, { trusted })).data.data;
+
 // Also deletes their blogs, likes and stored images.
 export const deleteAdminUser = async (id) =>
   (await API.delete(`/admin/users/${id}`)).data.data;

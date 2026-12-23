@@ -9,16 +9,20 @@ import { asyncHandler } from "../utils/asyncHandler.js"
 const publish = asyncHandler(async(req , res)=>{
 
     try {
-        const newBlog = await publishBlog(req.user?.id,req.body,req.files)
-    
+        const { blog: newBlog, status } = await publishBlog(req.user,req.body,req.files)
+
         if(!newBlog){
             throw new ApiError(500,"Something went wrong while uploading the blog!!")
         }
-    
+
+        // `status` is where the blog ends up once its image is processed:
+        // "pending" means it waits for an admin to approve it.
         const response = new ApiResponse(
             201,
-            newBlog,
-            "Blog published successfully"
+            { ...newBlog.toJSON(), status },
+            status === "pending"
+                ? "Submitted for review. It goes live once an admin approves it."
+                : "Blog published successfully"
         );
     
         await completeRequest(
@@ -124,7 +128,7 @@ const updateBlog = asyncHandler(async(req,res)=>{
 
 const toggleStatus = asyncHandler(async(req,res)=>{
 
-    const {blog,msg} = await toggleBlogStatus(req.params,req.body,req.user?.id);
+    const {blog,msg} = await toggleBlogStatus(req.params,req.body,req.user);
     return res
     .status(200)
     .json(

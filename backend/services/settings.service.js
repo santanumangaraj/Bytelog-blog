@@ -12,18 +12,20 @@ const DEFAULTS = {
         maintenanceMode: false,
     },
     security: {
+        // Unverified users can save drafts but not publish.
+        requireEmailVerification: false,
         // How long you stay signed in without using the site (the refresh
         // token's lifetime; each visit renews it). 10080 = 7 days.
         sessionTimeoutMinutes: 10080,
         maxLoginAttempts: Number(process.env.LOGIN_MAX_FAILED_ATTEMPTS) || 5,
     },
     moderation: {
+        // Posts from authors who aren't trusted wait in "pending" for an admin.
+        requireApprovalForNewAuthors: false,
+        // An approved post makes its author trusted (later posts go live directly).
+        autoTrustAfterApproval: true,
         // Pending reports on one blog before it's hidden (archived). 0 = off.
         autoHideAfterReports: 0,
-    },
-    notifications: {
-        emailOnNewReport: false,
-        emailOnNewUser: false,
     },
 }
 
@@ -34,15 +36,14 @@ const SECTION_SCHEMAS = {
         maintenanceMode: Joi.boolean().required(),
     }),
     security: Joi.object({
+        requireEmailVerification: Joi.boolean().required(),
         sessionTimeoutMinutes: Joi.number().integer().min(15).max(43200).required(), // 15 min .. 30 days
         maxLoginAttempts: Joi.number().integer().min(3).max(20).required(),
     }),
     moderation: Joi.object({
+        requireApprovalForNewAuthors: Joi.boolean().required(),
+        autoTrustAfterApproval: Joi.boolean().required(),
         autoHideAfterReports: Joi.number().integer().min(0).max(100).required(),
-    }),
-    notifications: Joi.object({
-        emailOnNewReport: Joi.boolean().required(),
-        emailOnNewUser: Joi.boolean().required(),
     }),
 }
 

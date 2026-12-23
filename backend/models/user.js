@@ -85,6 +85,25 @@ export default (sequelize, DataTypes) => {
         allowNull: false,
         defaultValue: "active",
       },
+      emailVerified: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
+      emailVerifyToken: {
+        type: DataTypes.STRING,
+        allowNull: true,
+      },
+      emailVerifyExpires: {
+        type: DataTypes.DATE,
+        allowNull: true,
+      },
+      // Posts go live without admin approval (see moderation settings).
+      trustedAuthor: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
     },
     {
       modelName: "user",

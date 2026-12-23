@@ -6,6 +6,7 @@ import {
   faFileLines,
   faUsers,
   faFlag,
+  faTags,
   faGear,
   faPen,
   faTriangleExclamation,
@@ -25,6 +26,7 @@ const SECTIONS = [
     title: "Content",
     items: [
       { to: "/admin/blogs", label: "Blogs", icon: faFileLines, badge: "pending" },
+      { to: "/admin/tags", label: "Tags", icon: faTags },
       { to: "/admin/reports", label: "Reports", icon: faFlag, badge: "reports" },
     ],
   },

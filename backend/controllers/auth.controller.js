@@ -22,7 +22,7 @@ const register = asyncHandler(async (req, res) => {
 
 const login = asyncHandler(async(req,res)=>{
 
-    const {loggedInUser,accessToken,refreshToken} = await loginUser(req.body);
+    const {loggedInUser,accessToken,refreshToken,refreshMaxAgeMs} = await loginUser(req.body);
 
     if(!loggedInUser){
         throw new ApiError(500, "Something went wrong while logging in the user")
@@ -31,7 +31,7 @@ const login = asyncHandler(async(req,res)=>{
     return res
     .status(200)
     .cookie("accessToken",accessToken,accessTokenCookieOptions())
-    .cookie("refreshToken",refreshToken,refreshTokenCookieOptions())
+    .cookie("refreshToken",refreshToken,refreshTokenCookieOptions(refreshMaxAgeMs))
     .json(
         new ApiResponse(
             200,
@@ -47,12 +47,12 @@ const refreshToken = asyncHandler(async (req, res) => {
 
     const incomingRefreshToken = req.cookies?.refreshToken
 
-    const { accessToken, refreshToken: newRefreshToken } = await refreshAccessToken(incomingRefreshToken)
+    const { accessToken, refreshToken: newRefreshToken, refreshMaxAgeMs } = await refreshAccessToken(incomingRefreshToken)
 
     return res
     .status(200)
     .cookie("accessToken",accessToken,accessTokenCookieOptions())
-    .cookie("refreshToken",newRefreshToken,refreshTokenCookieOptions())
+    .cookie("refreshToken",newRefreshToken,refreshTokenCookieOptions(refreshMaxAgeMs))
     .json(
         new ApiResponse(200,{accessToken},"Access token refreshed")
     )
@@ -77,12 +77,12 @@ const logout = asyncHandler(async (req ,res)=>{
 
 const changePassword = asyncHandler(async(req,res)=>{
 
-    const { accessToken, refreshToken } = await changeUserPassword(req.body,req.user?.id)
+    const { accessToken, refreshToken, refreshMaxAgeMs } = await changeUserPassword(req.body,req.user?.id)
 
     return res
     .status(200)
     .cookie("accessToken",accessToken,accessTokenCookieOptions())
-    .cookie("refreshToken",refreshToken,refreshTokenCookieOptions())
+    .cookie("refreshToken",refreshToken,refreshTokenCookieOptions(refreshMaxAgeMs))
     .json(
         new ApiResponse(200,{},"Password changed successfully")
     )

@@ -80,4 +80,8 @@ export const getBlogLikeCount = (blogId) => API.get(`/likes/${blogId}/count`);
 export const getBlogLikeStatus = (blogId) => API.get(`/likes/${blogId}/status`);
 export const toggleBlogLike = (blogId) => API.post(`/likes/toggle/${blogId}/like`);
 export const toggleBlogUnlike = (blogId) => API.delete(`/likes/toggle/${blogId}/unlike`);
+
+//reports + public settings
+export const createReport = (data) => API.post("/reports", data);
+export const getPublicSettings = () => API.get("/settings/public");
 export default API

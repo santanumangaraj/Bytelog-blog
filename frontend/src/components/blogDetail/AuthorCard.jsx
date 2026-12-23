@@ -1,5 +1,6 @@
 import React from "react";
 import { CYAN, PINK } from "../blog/blogUi.jsx";
+import ReportButton from "../common/ReportButton.jsx";
 
 const AuthorCard = ({ author }) => {
   if (!author) return null;
@@ -13,9 +14,9 @@ const AuthorCard = ({ author }) => {
 
   return (
     <section className="card mt-10 flex-row items-start gap-5 rounded-3xl bg-base-100 p-6 shadow-md sm:p-8">
-      {author.avatar ? (
+      {author.avatar || author.avatarImageUrl ? (
         <img
-          src={author.avatar}
+          src={author.avatar || author.avatarImageUrl}
           alt={name}
           loading="lazy"
           className="h-16 w-16 shrink-0 rounded-2xl object-cover"
@@ -43,6 +44,9 @@ const AuthorCard = ({ author }) => {
             {author.bio || author.about}
           </p>
         )}
+        <div className="mt-2 -ml-3">
+          <ReportButton targetType="user" targetId={author.id} ownerId={author.id} label="Report author" />
+        </div>
       </div>
     </section>
   );

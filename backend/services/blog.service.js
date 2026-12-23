@@ -234,7 +234,10 @@ const getBlogBySlug = async({slug}, viewer)=>{
         loader:async()=>{
 
             // const getBlog = await findOneBlog({slug,status:"published"})
-            const getBlog = await findOneBlog({slug}, [tagsInclude()])
+            const getBlog = await findOneBlog({slug}, [tagsInclude(), {
+                association:"authorDetails",
+                attributes: ["id","username","fullName","avatarImageUrl"]
+            }])
 
             if(!getBlog){
                 throw new ApiError(404,"Blog not found!!")

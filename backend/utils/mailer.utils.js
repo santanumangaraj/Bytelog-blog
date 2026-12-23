@@ -73,13 +73,11 @@ const sendViaBrevo = async (toEmail, content) => {
         const detail = await response.text().catch(() => "");
         // Log the provider's reason server-side; never return it to the client.
         console.error(`Brevo email API error ${response.status}: ${detail.slice(0, 300)}`);
-        throw new ApiError(502, "Could not send the reset email right now. Please try again later.");
+        throw new ApiError(502, "Could not send the email right now. Please try again later.");
     }
 };
 
-const sendPasswordResetEmail = async (toEmail, resetUrl) => {
-    const content = buildContent(resetUrl);
-
+const sendEmail = async (toEmail, content) => {
     if (process.env.BREVO_API_KEY) {
         await sendViaBrevo(toEmail, content);
         return;
@@ -96,4 +94,20 @@ const sendPasswordResetEmail = async (toEmail, resetUrl) => {
     });
 };
 
-export { sendPasswordResetEmail };
+const sendPasswordResetEmail = (toEmail, resetUrl) => sendEmail(toEmail, buildContent(resetUrl));
+
+// A short plain notice to each admin (new report, new user). Never throws:
+// a mail failure must not fail the request that triggered it.
+const sendAdminNotice = async (toEmails, subject, lines) => {
+    const text = lines.join("\n");
+    const html = `<div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">${lines
+        .map((line) => `<p>${escapeHtml(line)}</p>`)
+        .join("")}</div>`;
+
+    const results = await Promise.allSettled(toEmails.map((to) => sendEmail(to, { subject, text, html })));
+    results
+        .filter((r) => r.status === "rejected")
+        .forEach((r) => console.error("Admin notice email failed:", r.reason?.message));
+};
+
+export { sendPasswordResetEmail, sendAdminNotice };

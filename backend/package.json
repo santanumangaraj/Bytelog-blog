@@ -34,7 +34,6 @@
     "joi": "^18.2.3",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.0.2",
-    "multer-s3": "^3.0.1",
     "mysql2": "^3.22.5",
     "nodemailer": "^9.0.5",
     "rate-limit-redis": "^4.2.0",

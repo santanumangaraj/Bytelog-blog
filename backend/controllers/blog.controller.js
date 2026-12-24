@@ -10,6 +10,7 @@ const publish = asyncHandler(async(req , res)=>{
 
     try {
         const { blog: newBlog, status } = await publishBlog(req.user,req.body,req.files)
+        res.locals.imageQueued = true
 
         if(!newBlog){
             throw new ApiError(500,"Something went wrong while uploading the blog!!")
@@ -120,6 +121,7 @@ const fetchedOwnerBlogs = asyncHandler(async(req,res)=>{
 const updateBlog = asyncHandler(async(req,res)=>{
 
     const updatedBlog = await updateABlog(req.params,req.body,req.user?.id,req.files,req.user?.role)
+    res.locals.imageQueued = Boolean(req.files?.coverImage?.length)
 
     return res.status(200).json(
         new ApiResponse(200, updatedBlog, "Blog details updated successfully")

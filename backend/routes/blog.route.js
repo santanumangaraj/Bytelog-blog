@@ -1,5 +1,5 @@
 import { Router } from "express"
-import { uploadBlogImage } from "../middlewares/multer.middleware.js";
+import { cleanupUnqueuedUploads, uploadBlogImage } from "../middlewares/multer.middleware.js";
 import { optionalAuth, verifyJWT } from "../middlewares/auth.middleware.js"
 import { delBlog, fetchedAllBlogs, fetchedBlogBySlug, fetchedOwnerBlogs, fetchedRelatedBlogs, getBlog, incrementView, publish, toggleStatus, updateBlog } from "../controllers/blog.controller.js";
 import { doValidate } from "../middlewares/validate.middleware.js";
@@ -15,7 +15,7 @@ router.post("/upload-blog", uploadRateLimiter, verifyJWT, uploadBlogImage.fields
         name: "coverImage",
         maxCount: 1
     }
-]), parseJsonField("tags"), doValidate(publishSchema), idempotencyMiddleware, publish)
+]), cleanupUnqueuedUploads, parseJsonField("tags"), doValidate(publishSchema), idempotencyMiddleware, publish)
     
 router.get("/id/:blogId", optionalAuth, doValidate(getBlogByIdSchema, "params"), getBlog)
 
@@ -32,7 +32,7 @@ router.patch("/:blogId", uploadRateLimiter, verifyJWT, doValidate(getBlogByIdSch
         name: "coverImage",
         maxCount: 1
     }
-]), parseJsonField("tags"), doValidate(updateBlogBodySchema), updateBlog)
+]), cleanupUnqueuedUploads, parseJsonField("tags"), doValidate(updateBlogBodySchema), updateBlog)
 
 router.patch("/:blogId/status", verifyJWT, doValidate(getBlogByIdSchema, "params"), doValidate(toggleStatusBodySchema), toggleStatus)
 

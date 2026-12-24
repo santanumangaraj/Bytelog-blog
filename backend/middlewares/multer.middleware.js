@@ -56,7 +56,21 @@ const uploadBlogImage = multer({
     }
 });
 
+// Runs after uploadBlogImage. Once a controller queues the image it sets
+// res.locals.imageQueued and the worker deletes the file. Every other ending
+// (refused, failed, idempotent replay) deletes it here, so temp never fills up.
+const cleanupUnqueuedUploads = (req, res, next) => {
+    res.on("finish", () => {
+        if (res.locals.imageQueued) return;
+        for (const file of Object.values(req.files || {}).flat()) {
+            fs.promises.unlink(file.path).catch(() => {});
+        }
+    });
+    next();
+};
+
 export {
+    cleanupUnqueuedUploads,
     uploadAvatar,
     uploadBlogImage
 };

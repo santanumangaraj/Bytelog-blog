@@ -17,3 +17,7 @@ build/
 # Editor/OS
 .DS_Store
 *.log
+
+# Upload scratch space: files wait here only until the image worker sends them to storage
+backend/public/temp/*
+!backend/public/temp/.gitkeep
